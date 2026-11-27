@@ -1,0 +1,49 @@
+# Example simulator scenario (illustrative; adapt field names to your contract).
+# Evidence produced with this scenario is always labelled SIMULATED.
+name: ghost-booking-basic
+description: >
+  Room is booked from T+0 for 30 min, but no presence is ever detected.
+  Expect the backend to flag a ghost booking after the configured grace period.
+schemaVersion: 1
+seed: 42
+timeScale: 10            # 10x faster than wall clock
+contracts:
+  telemetry: mqtt:telemetry@v1
+  status: mqtt:status@v1
+  command: mqtt:command@v1
+
+devices:
+  - deviceId: sim-r204-01
+    org: acme
+    site: hq
+    room: r-204
+    firmwareVersion: 0.0.0-sim
+    modelVersion: occupancy-radar@1.0.0
+    publishIntervalSec: 10
+    heartbeatIntervalSec: 30
+    signals:
+      occupancy:
+        timeline:
+          - { from: 0s, to: 30m, state: vacant, confidence: { mean: 0.92, jitter: 0.03 } }
+      soundLevelDbA:
+        timeline:
+          - { from: 0s, to: 30m, mean: 32, stddev: 1.5, min: 20, max: 110 }
+    actuator:
+      ackLatencyMs: { min: 200, max: 800 }
+      failureRate: 0.0
+
+faults:
+  - { at: 12m, device: sim-r204-01, type: duplicate, count: 2 }
+  - { at: 15m, device: sim-r204-01, type: out_of_order, count: 1 }
+  - { at: 20m, device: sim-r204-01, type: disconnect, durationSec: 90 }   # LWT -> offline
+  - { at: 25m, device: sim-r204-01, type: malformed_payload }
+
+setup:
+  # Bookings are created through the real backend API, not injected into the database.
+  bookings:
+    - { room: r-204, start: T+0, durationMin: 30 }
+
+expect:
+  - { by: 16m, observe: "backend marks booking r-204 as ghost booking" }
+  - { by: 22m, observe: "device sim-r204-01 shown offline/unknown, booking not auto-released" }
+  - { observe: "duplicate and out-of-order messages ignored; malformed payload rejected and counted" }
