@@ -33,6 +33,7 @@ internal static class RealtimeServiceCollectionExtensions
         services.AddSingleton<RoomStatusComposer>();
         services.AddSingleton<RoomStatusBroadcaster>();
         services.AddScoped<IIntegrationEventHandler<RoomOccupancyUpdated>, OccupancyRealtimeHandler>();
+        services.AddScoped<IIntegrationEventHandler<RoomNoiseUpdated>, NoiseRealtimeHandler>();
         services.AddScoped<IIntegrationEventHandler<BookingChanged>, BookingRealtimeHandler>();
         services.AddHostedService<RealtimePushService>();
         services.AddHostedService<BoardRefreshService>();

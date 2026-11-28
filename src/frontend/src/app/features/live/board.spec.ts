@@ -1,10 +1,11 @@
 import { RoomStatus } from '../../contracts/rest-spacepulse-api-v1';
-import { ATLAS, pushOf, roomStatus, seedSnapshot } from '../../testing/room-status-fixtures';
+import { ATLAS, noiseOf, pushOf, roomStatus, seedSnapshot } from '../../testing/room-status-fixtures';
 import {
   applyRoom,
   applySnapshot,
   changePhrase,
   changeSummary,
+  deriveNoise,
   deriveTile,
   headlineFor,
   RoomMap,
@@ -153,5 +154,51 @@ describe('tile derivation (FT-01, board §4–§7, honesty rule)', () => {
     expect(changeSummary(['A now Free', 'B now Free', 'C now Free', 'D now Free', 'E now Free'])).toBe(
       'Live status: A now Free. B now Free. C now Free, and 2 more.',
     );
+  });
+});
+
+describe('noise indicator (US-034, contract v1.1)', () => {
+  const withNoise = (noise: RoomStatus['noise']): RoomStatus => roomStatus('orion', 'Orion', { noise });
+
+  it('AC1/AC5: renders each backend level as text; dB(A) with one decimal; relative label when calibrated=false (AC3)', () => {
+    expect(deriveNoise(withNoise(noiseOf('Quiet', 35)), false).text).toBe('Quiet · 35.0 dB(A) · relative level');
+    expect(deriveNoise(withNoise(noiseOf('Normal', 52.4)), false).text).toBe('Normal · 52.4 dB(A) · relative level');
+    expect(deriveNoise(withNoise(noiseOf('Noisy', 72.6)), false).text).toBe('Noisy · 72.6 dB(A) · relative level');
+    expect(deriveNoise(withNoise(noiseOf('Quiet', 35)), false).spoken).toBe('Quiet, 35.0 decibels A-weighted, relative level');
+  });
+
+  it('REV-FEAT-014-c1-F03: boundary values keep one decimal so the label never contradicts the backend class', () => {
+    const quiet = deriveNoise(withNoise(noiseOf('Quiet', 44.5)), false);
+    expect(quiet.dbA).toBe(44.5);
+    expect(quiet.text).toBe('Quiet · 44.5 dB(A) · relative level');
+    expect(quiet.spoken).toBe('Quiet, 44.5 decibels A-weighted, relative level');
+    const noisy = deriveNoise(withNoise(noiseOf('Noisy', 60.4)), false);
+    expect(noisy.dbA).toBe(60.4);
+    expect(noisy.text).toBe('Noisy · 60.4 dB(A) · relative level');
+    expect(noisy.spoken).toBe('Noisy, 60.4 decibels A-weighted, relative level');
+  });
+
+  it('AC3: calibrated=true carries no "relative level"', () => {
+    const view = deriveNoise(withNoise(noiseOf('Normal', 50, true)), false);
+    expect(view.relative).toBe(false);
+    expect(view.text).toBe('Normal · 50.0 dB(A)');
+  });
+
+  it('AC4: Unknown, missing noise (pre-v1.1 backend), null, unrecognised level and paused ⇒ Unknown — never Quiet', () => {
+    expect(deriveNoise(withNoise(noiseOf('Unknown')), false).text).toBe('Unknown');
+    const { noise: omitted, ...legacy } = withNoise(noiseOf('Quiet', 35));
+    void omitted;
+    expect(deriveNoise(legacy, false).level).toBe('Unknown');
+    expect(deriveNoise(withNoise(null), false).level).toBe('Unknown');
+    expect(deriveNoise(withNoise({ ...noiseOf('Quiet', 35), level: 'Silent' }), false).level).toBe('Unknown');
+    expect(deriveNoise(withNoise(noiseOf('Quiet', 35)), true).level).toBe('Unknown');
+    expect(deriveTile(ATLAS, LIVE).noise.text).toBe('Unknown');
+  });
+
+  it('C3: the stored room keeps noise; a legacy payload without noise is stored as null', () => {
+    expect(applyRoom(new Map(), pushOf(withNoise(noiseOf('Noisy', 70)))).get('orion')?.noise?.level).toBe('Noisy');
+    const { noise: omitted, ...legacy } = withNoise(noiseOf('Quiet', 35));
+    void omitted;
+    expect(applyRoom(new Map(), legacy).get('orion')?.noise).toBeNull();
   });
 });

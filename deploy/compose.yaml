@@ -176,11 +176,16 @@ services:
     environment:
       SIM_MQTT_HOST: broker
       SIM_MQTT_PORT: "1883"
-      # ITER-02: bundled scenario by name (^[a-z0-9-]{1,40}$, resolved as
-      # $SIM_SCENARIO_DIR/<name>.json; takes precedence over SIM_CONFIG). Default demo
-      # scenario: ghost-booking (720 s loop). Use SIM_SCENARIO=baseline-6-rooms for the
-      # ITER-01 behaviour.
-      SIM_SCENARIO: ${SIM_SCENARIO:-ghost-booking}
+      # ITER-03 / FEAT-014 (ARCH-DEC-ITER03-1): SIM_SCENARIO non-empty => scripted
+      # scenario mode (bundled name ^[a-z0-9-]{1,40}$ resolved as $SIM_SCENARIO_DIR/<name>.json,
+      # e.g. ghost-booking); the control panel is NOT started then. Empty (default) =>
+      # SIM_MODE decides: manual (default; devices from SIM_CONFIG, control panel on :8090)
+      # or scenario (legacy SIM_CONFIG random walk).
+      SIM_MODE: ${SIM_MODE:-manual}
+      SIM_SCENARIO: ${SIM_SCENARIO:-}
+      # SR-CAM-01: shared secret for the panel camera endpoint (Authorization: Bearer).
+      # Passed to the simulator ONLY. Empty/short => camera endpoint 503, rest works.
+      CAMERA_BRIDGE_TOKEN: ${CAMERA_BRIDGE_TOKEN:-}
       SIM_SCENARIO_DIR: /app/scenarios
       SIM_SCHEMA_DIR: /app/schemas
       SIM_HEALTH_FILE: /tmp/spacepulse-sim.heartbeat
@@ -191,6 +196,11 @@ services:
       - /tmp:size=1m,mode=1777
     cap_drop: [ALL]
     security_opt: ["no-new-privileges"]
+    ports:
+      # FEAT-014 control panel (SIMULATED, no login). SR-PNL-01 / ARCH-DEC-ITER03-10:
+      # loopback ONLY, literal host IP and port - deliberately NO bind/port variable
+      # (unlike MQTT_HOST_BIND). nginx has no route to the panel.
+      - "127.0.0.1:8090:8090"
     networks: [spacepulse]
     depends_on:
       broker:

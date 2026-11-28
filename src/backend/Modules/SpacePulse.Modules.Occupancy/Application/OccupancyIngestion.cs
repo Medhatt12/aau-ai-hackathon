@@ -54,6 +54,33 @@ internal sealed partial class OccupancyIngestion(
         }
     }
 
+    public async Task RecordNoiseAsync(NoiseObservation observation, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(observation);
+        var room = SensorRoomOf(observation.RoomId, observation.DeviceId, "noise");
+        if (room is null)
+        {
+            return;
+        }
+
+        await room.Gate.WaitAsync(ct);
+        try
+        {
+            // Memory only, no DB row (ARCH-DEC-ITER03-8). A value received before the current one is ignored.
+            if (room.Noise is { } previous && observation.ReceivedAtUtc < previous.ReceivedAtUtc)
+            {
+                return;
+            }
+
+            room.Noise = new RoomNoiseSnapshot(observation.LevelDbA, observation.Calibrated, observation.ReceivedAtUtc, UnknownPublished: false);
+            await publisher.PublishAsync(new RoomNoiseUpdated(room.RoomId), ct);
+        }
+        finally
+        {
+            room.Gate.Release();
+        }
+    }
+
     public async Task RecordObservationAsync(OccupancyObservation observation, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(observation);
@@ -196,6 +223,32 @@ internal sealed partial class OccupancyIngestion(
             var next = current with { StalePublished = true };
             room.Current = next;
             await publisher.PublishAsync(new RoomOccupancyUpdated(OccupancyQueries.ToDto(room, next, now, threshold), StateChanged: true), ct);
+            return true;
+        }
+        finally
+        {
+            room.Gate.Release();
+        }
+    }
+
+    /// <summary>Sweeper path (ARCH-DEC-ITER03-9): publish the noise → Unknown transition of a room exactly once. No DB row.</summary>
+    public async Task<bool> PublishNoiseUnknownIfDueAsync(SensorRoom room, CancellationToken ct)
+    {
+        if (room.Noise is not { UnknownPublished: false } candidate || !NoiseClassifier.IsUnknown(candidate, timeProvider.GetUtcNow()))
+        {
+            return false; // cheap pre-check without the gate
+        }
+
+        await room.Gate.WaitAsync(ct);
+        try
+        {
+            if (room.Noise is not { UnknownPublished: false } current || !NoiseClassifier.IsUnknown(current, timeProvider.GetUtcNow()))
+            {
+                return false;
+            }
+
+            room.Noise = current with { UnknownPublished = true };
+            await publisher.PublishAsync(new RoomNoiseUpdated(room.RoomId), ct);
             return true;
         }
         finally

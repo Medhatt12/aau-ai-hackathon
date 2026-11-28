@@ -1,0 +1,11 @@
+# Host-only venv and model weights (never committed; SR-CAM-06)
+.venv/
+weights/*
+!weights/.gitkeep
+*.pt
+*.onnx
+*.partial
+# ultralytics always creates an EMPTY runs/predict at predictor setup (pinned here via project=)
+runs/
+__pycache__/
+.pytest_cache/

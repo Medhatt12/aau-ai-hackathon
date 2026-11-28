@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 from .config import DeviceConfig, SimConfig
 from .payloads import QOS, STATUS, TELEMETRY, DeviceIdentity, Payload, PayloadFactory, SchemaValidator, encode, topic
-from .sensors import SensorModel
+from .sensors import Sensor, SensorModel
 
 log = logging.getLogger(__name__)
 
@@ -17,6 +17,9 @@ KEEPALIVE_SECONDS = 15
 RECONNECT_MIN_DELAY = 1
 RECONNECT_MAX_DELAY = 30
 MQTT_ERR_SUCCESS = 0
+
+# Called on the publishing thread with the telemetry payload after it was handed to the client.
+TelemetryListener = Callable[[Payload], None]
 
 
 class PublishInfo(Protocol):
@@ -74,6 +77,8 @@ class SimulatedDevice:
         validator: SchemaValidator,
         client_factory: ClientFactory = paho_client_factory,
         factory: PayloadFactory | None = None,
+        sensors: Sensor | None = None,
+        on_telemetry: TelemetryListener | None = None,
     ) -> None:
         self.config = config
         self.device = device
@@ -90,9 +95,11 @@ class SimulatedDevice:
             config.heartbeat_seconds,
             config.telemetry_seconds,
         )
-        self.sensors = SensorModel(
+        # Injected sensor = manual mode (control panel, FEAT-014); default = seeded random walk.
+        self.sensors: Sensor = sensors or SensorModel(
             device.device_id, config.seed, device.capabilities, device.occupied_probability, config.telemetry_seconds
         )
+        self._on_telemetry = on_telemetry
         self.status_topic = topic(config.org_id, device.device_id, STATUS)
         self.telemetry_topic = topic(config.org_id, device.device_id, TELEMETRY)
         self.connected = threading.Event()
@@ -242,8 +249,21 @@ class SimulatedDevice:
         if not self.connected.is_set() or self._script_offline:
             return False
         body = self.sensors.step()
-        info = self._publish(TELEMETRY, lambda: self.factory.telemetry(body), retain=False)
-        return info is not None and info.rc == MQTT_ERR_SUCCESS
+        built: list[Payload] = []
+
+        def build() -> Payload:
+            payload = self.factory.telemetry(body)
+            built.append(payload)
+            return payload
+
+        info = self._publish(TELEMETRY, build, retain=False)
+        ok = info is not None and info.rc == MQTT_ERR_SUCCESS
+        if ok and built and self._on_telemetry is not None:
+            try:
+                self._on_telemetry(built[0])
+            except Exception:  # a readout problem must never stop publishing (SR-PNL-07)
+                log.exception("device=%s telemetry listener failed", self.device_id)
+        return ok
 
     def _publish(
         self, kind: str, build: Callable[[], Payload], *, retain: bool, force: bool = False

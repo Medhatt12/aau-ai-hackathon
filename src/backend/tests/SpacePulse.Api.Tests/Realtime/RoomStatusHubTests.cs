@@ -5,8 +5,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
 using SpacePulse.Api.Tests.Infrastructure;
 using SpacePulse.Host.Realtime;
+using SpacePulse.Modules.Occupancy.Contracts;
 using Xunit;
 using static SpacePulse.Api.Tests.Infrastructure.BookingKit;
 
@@ -27,7 +29,11 @@ public sealed class RoomStatusHubTests
     {
         "contractVersion", "pushedAtUtc", "roomId", "name", "capacity", "sequence", "booking", "now", "currentUntilUtc",
         "nextStartUtc", "unconfirmed", "occupancy", "state", "unknownReason", "evidenceClass", "lastUpdatedUtc", "receivedAtUtc", "energy",
+        "noise", "level", "levelDbA", "calibrated",
     };
+
+    /// <summary><c>noise</c> members that are null when the level is Unknown and no value was ever received (v1.1).</summary>
+    private static readonly string[] NullWhenUnknown = ["levelDbA", "calibrated", "receivedAtUtc"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -191,6 +197,41 @@ public sealed class RoomStatusHubTests
     }
 
     [Fact]
+    public async Task Noise_is_in_the_R4_snapshot_and_a_noise_value_pushes_RoomStatusChanged()
+    {
+        // US-034-AC1/AC3/AC4 (v1.1 RoomStatus.noise): Atlas and rooms without a value are Unknown with nulls; a value is
+        // classified at composition time and pushed.
+        var clock = new TestClock(Now);
+        using var factory = new SpacePulseApiFactory { Time = clock };
+        using var emma = await factory.SignInAsync(SpacePulseApiFactory.Emma);
+        await using var hub = Connect(factory, await SessionCookieAsync(factory, SpacePulseApiFactory.Ben), SpacePulseApiFactory.Origin);
+        var board = new ConcurrentQueue<string>();
+        hub.On<JsonElement>(RealtimeContract.RoomStatusChanged, p => board.Enqueue(p.GetRawText()));
+        await hub.StartAsync(Ct);
+
+        var ingestion = factory.Services.GetRequiredService<IOccupancyIngestion>();
+        await ingestion.RecordNoiseAsync(new NoiseObservation("sim-orion-01", "orion", 35.0, false, clock.GetUtcNow()), Ct);
+
+        var pushed = await WaitForAsync(board, p => p.GetProperty("roomId").GetString() == "orion" && p.GetProperty("noise").GetProperty("level").GetString() == "Quiet");
+        AssertRoomStatusShape(pushed.Element, hub: true);
+
+        using var response = await emma.GetAsync("/api/v1/rooms/status", Ct);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var rooms = document.RootElement.GetProperty("rooms").EnumerateArray().ToList();
+        var orion = rooms.Single(r => r.GetProperty("roomId").GetString() == "orion").GetProperty("noise");
+        Assert.Equal("Quiet", orion.GetProperty("level").GetString());
+        Assert.Equal(35.0, orion.GetProperty("levelDbA").GetDouble());
+        Assert.False(orion.GetProperty("calibrated").GetBoolean());
+        Assert.Equal(clock.GetUtcNow(), orion.Time("receivedAtUtc"));
+        foreach (var roomId in new[] { "atlas", "vega" })
+        {
+            var noise = rooms.Single(r => r.GetProperty("roomId").GetString() == roomId).GetProperty("noise");
+            Assert.Equal("Unknown", noise.GetProperty("level").GetString());
+            Assert.All(NullWhenUnknown, name => Assert.Equal(JsonValueKind.Null, noise.GetProperty(name).ValueKind));
+        }
+    }
+
+    [Fact]
     public async Task Api_post_with_text_plain_is_still_415()
     {
         using var factory = new SpacePulseApiFactory();
@@ -205,7 +246,7 @@ public sealed class RoomStatusHubTests
 
     private static void AssertRoomStatusShape(JsonElement room, bool hub = false)
     {
-        var expectedTop = new List<string> { "roomId", "name", "capacity", "sequence", "booking", "occupancy", "energy" };
+        var expectedTop = new List<string> { "roomId", "name", "capacity", "sequence", "booking", "occupancy", "noise", "energy" };
         if (hub)
         {
             expectedTop.InsertRange(0, ["contractVersion", "pushedAtUtc"]);
@@ -216,6 +257,7 @@ public sealed class RoomStatusHubTests
         Assert.Equal(
             ["state", "unknownReason", "evidenceClass", "lastUpdatedUtc", "receivedAtUtc"],
             room.GetProperty("occupancy").EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(["level", "levelDbA", "calibrated", "receivedAtUtc"], room.GetProperty("noise").EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal(JsonValueKind.Null, room.GetProperty("energy").ValueKind);
         Assert.All(AllPropertyNames(room), name => Assert.Contains(name, RoomStatusProperties));
     }

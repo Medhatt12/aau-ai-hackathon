@@ -106,6 +106,18 @@ internal sealed class OccupancyRealtimeHandler(RoomStatusBroadcaster broadcaster
     }
 }
 
+/// <summary><c>RoomNoiseUpdated</c> ⇒ <c>board.RoomStatusChanged</c> (every applied noise value, once on noise → Unknown; v1.1).</summary>
+internal sealed class NoiseRealtimeHandler(RoomStatusBroadcaster broadcaster) : IIntegrationEventHandler<RoomNoiseUpdated>
+{
+    public Task HandleAsync(RoomNoiseUpdated integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var roomId = integrationEvent.RoomId;
+        broadcaster.Enqueue(ct => broadcaster.PushRoomAsync(roomId, ct));
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>
 /// <c>BookingChanged</c> ⇒ <c>board.RoomStatusChanged</c> for the room (G6) and <c>user:{booker}.MyBookingChanged</c>
 /// (also when a FacilityManager acted; G3: only the booker).

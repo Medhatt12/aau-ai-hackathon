@@ -1,4 +1,4 @@
-import { RoomStatus } from '../../contracts/rest-spacepulse-api-v1';
+import { NoiseLevel, RoomStatus } from '../../contracts/rest-spacepulse-api-v1';
 import { isRoomStatus } from '../../core/realtime/live-hub';
 import { formatOrgClock, formatOrgClockSeconds, localDateOf } from '../../shared/time/org-time';
 import { IconName } from '../../shared/ui/icon';
@@ -48,6 +48,7 @@ function stripEnvelope(room: RoomStatus): RoomStatus {
     sequence: room.sequence,
     booking: room.booking,
     occupancy: room.occupancy,
+    noise: room.noise ?? null,
     energy: room.energy ?? null,
   };
 }
@@ -97,6 +98,66 @@ export interface TileView {
   /** Counted in "{r} of {s} sensors reporting" (`unknownReason ≠ NoSensor`). */
   readonly hasSensor: boolean;
   readonly sequence: number;
+  /** US-034 noise indicator (text chip, separate from occupancy). */
+  readonly noise: NoiseView;
+}
+
+/**
+ * US-034 noise indicator view, discriminated on `level`. Known levels carry the optional dB(A) value and the
+ * "relative level" flag (`calibrated !== true`); Unknown carries nothing (never shown as Quiet — BR-028, AC4).
+ */
+export type NoiseView =
+  | {
+      readonly level: Exclude<NoiseLevel, 'Unknown'>;
+      /** dB(A) rounded to one decimal, or null when the backend sent no finite value. */
+      readonly dbA: number | null;
+      /** `calibrated` is not `true` ⇒ "relative level" (AC3). */
+      readonly relative: boolean;
+      /** Visible text, e.g. "Quiet · 35.0 dB(A) · relative level". */
+      readonly text: string;
+      /** Spoken text (dB(A) spelled out). */
+      readonly spoken: string;
+    }
+  | {
+      readonly level: 'Unknown';
+      readonly dbA: null;
+      readonly relative: false;
+      readonly text: 'Unknown';
+      readonly spoken: 'Unknown';
+    };
+
+const NOISE_UNKNOWN: NoiseView = { level: 'Unknown', dbA: null, relative: false, text: 'Unknown', spoken: 'Unknown' };
+export const RELATIVE_LEVEL = 'relative level';
+
+function isKnownNoiseLevel(level: string): level is Exclude<NoiseLevel, 'Unknown'> {
+  return level === 'Quiet' || level === 'Normal' || level === 'Noisy';
+}
+
+/**
+ * dB(A) always shown with exactly one decimal ("35.0", "44.5"), in visible and spoken text alike. The backend
+ * classifies on the unrounded value (Quiet < 45, Normal 45–60 inclusive, Noisy > 60) and the control panel uses
+ * 0.5 dB steps, so whole-number rounding produced contradictory labels such as "Quiet · 45 dB(A)" (REV-FEAT-014-c1-F03).
+ */
+function formatDbA(dbA: number): string {
+  return dbA.toFixed(1);
+}
+
+/**
+ * Noise class as computed by the backend (contract v1.1 §2.1 — no client-side ageing, ARCH-DEC-ITER03-9).
+ * Missing `noise` (pre-v1.1 backend), unrecognised level, or live updates paused ⇒ Unknown.
+ */
+export function deriveNoise(room: RoomStatus, paused: boolean): NoiseView {
+  const noise = room.noise;
+  if (paused || noise === null || noise === undefined || typeof noise !== 'object') return NOISE_UNKNOWN;
+  const level = noise.level;
+  if (!isKnownNoiseLevel(level)) return NOISE_UNKNOWN;
+  const dbA =
+    typeof noise.levelDbA === 'number' && Number.isFinite(noise.levelDbA) ? Math.round(noise.levelDbA * 10) / 10 : null;
+  const dbAText = dbA !== null ? formatDbA(dbA) : null;
+  const relative = noise.calibrated !== true;
+  const parts = [level, ...(dbAText !== null ? [`${dbAText} dB(A)`] : []), ...(relative ? [RELATIVE_LEVEL] : [])];
+  const spokenParts = [level, ...(dbAText !== null ? [`${dbAText} decibels A-weighted`] : []), ...(relative ? [RELATIVE_LEVEL] : [])];
+  return { level, dbA, relative, text: parts.join(' · '), spoken: spokenParts.join(', ') };
 }
 
 export const UNCONFIRMED_MARKER = 'Unconfirmed — sensor unknown';
@@ -203,6 +264,7 @@ export function deriveTile(room: RoomStatus, ctx: TileContext): TileView {
     unconfirmed: room.booking.unconfirmed === true && room.booking.now === 'Booked',
     hasSensor: room.occupancy.unknownReason !== 'NoSensor',
     sequence: room.sequence,
+    noise: deriveNoise(room, ctx.paused),
   };
 }
 

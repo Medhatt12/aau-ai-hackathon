@@ -107,7 +107,8 @@ def write_scenario(tmp_path: Path, script: dict[str, Any], devices: list[str] | 
 
 def custom_config(tmp_path: Path, script: dict[str, Any], **kw: Any) -> SimConfig:
     path = write_scenario(tmp_path, script, **kw)
-    return load_config(base_env(SIM_CONFIG=str(path), SIM_HEALTH_FILE=str(tmp_path / "hb")))
+    # FEAT-014: without SIM_SCENARIO the default is manual mode; scripts need the legacy scenario mode.
+    return load_config(base_env(SIM_CONFIG=str(path), SIM_HEALTH_FILE=str(tmp_path / "hb"), SIM_MODE="scenario"))
 
 
 def occ_state(payload: dict[str, Any]) -> str | None:

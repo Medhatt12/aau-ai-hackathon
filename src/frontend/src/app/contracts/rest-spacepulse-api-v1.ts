@@ -143,8 +143,24 @@ export interface RoomStatus {
     readonly lastUpdatedUtc: string | null;
     readonly receivedAtUtc: string | null;
   };
+  /**
+   * v1.1 (ITER-03-A1, US-034): always present from v1.1 backends. Optional here because a pre-v1.1 backend omits
+   * it — the SPA then shows noise Unknown (never Quiet, BR-028).
+   */
+  readonly noise?: RoomNoise | null;
   /** `null` until FEAT-007 — not rendered in ITER-02. */
   readonly energy: unknown;
+}
+
+/** `RoomStatus.noise.level` (v1.1): Quiet < 45.0, Normal 45.0–60.0 inclusive, Noisy > 60.0 dB(A); Unknown > 60 s. */
+export type NoiseLevel = 'Quiet' | 'Normal' | 'Noisy' | 'Unknown';
+
+/** `RoomStatus.noise` (v1.1). `levelDbA` / `calibrated` are `null` when `Unknown`; `receivedAtUtc` `null` if none. */
+export interface RoomNoise {
+  readonly level: NoiseLevel | (string & {});
+  readonly levelDbA: number | null;
+  readonly calibrated: boolean | null;
+  readonly receivedAtUtc: string | null;
 }
 
 /** R4 `RoomStatusSnapshot` — all rooms sorted by name. */

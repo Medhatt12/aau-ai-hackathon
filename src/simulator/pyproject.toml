@@ -27,6 +27,10 @@ spacepulse-sim = "spacepulse_simulator.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# FEAT-014 control-panel static assets (the image deletes /app/src after `pip install .`).
+[tool.setuptools.package-data]
+spacepulse_simulator = ["panel_index.html", "panel.js", "panel.css"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

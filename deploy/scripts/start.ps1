@@ -124,6 +124,10 @@ $startElapsed = [math]::Round($startSw.Elapsed.TotalSeconds, 1)
 $timing = "start $startElapsed s, builds $([math]::Round($buildSeconds, 1)) s, total $elapsed s"
 if ($rc -eq 0) {
     Write-Host "SpacePulse is up ($timing): http://localhost:8080" -ForegroundColor Green
+    # FEAT-014: panel runs in manual mode (default; not started when SIM_SCENARIO is set).
+    # The camera bridge is never started here (US-035-AC8, BR-030a) - host-side, manual only.
+    # REV-FEAT-014-c1-F07: .env is deliberately not read here (secrets), so the line is a note, not a probe.
+    Write-Host 'Control panel (SIMULATED, loopback only): http://localhost:8090 (manual mode only - not started when SIM_SCENARIO is set)' -ForegroundColor Green
 } else {
     Write-Host "SpacePulse did not become healthy ($timing). Inspect: podman ps -a; podman logs --tail 100 <name>" -ForegroundColor Red
 }

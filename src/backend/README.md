@@ -32,37 +32,7 @@ Tests need no broker, no network and no secrets. Test passwords are fixed dummy 
 
 ## Run locally
 
-```powershell
-# 1. Supply the demo-user passwords once (stored outside the repo, see "Secrets" below)
-dotnet user-secrets set "SpacePulse:DemoUsers:0:Password" "<emma-password>"  --project src/backend/SpacePulse.Host
-dotnet user-secrets set "SpacePulse:DemoUsers:1:Password" "<ben-password>"   --project src/backend/SpacePulse.Host
-dotnet user-secrets set "SpacePulse:DemoUsers:2:Password" "<felix-password>" --project src/backend/SpacePulse.Host
-
-# 2a. With a local broker on localhost:1883 that requires a password:
-dotnet user-secrets set "SpacePulse:Mqtt:Password" "<broker-password>" --project src/backend/SpacePulse.Host
-# 2b. ...or without any broker:
-$env:SpacePulse__Mqtt__Enabled = "false"
-
-# 3. Run (launch profile "http": http://localhost:5080, ASPNETCORE_ENVIRONMENT=Development)
-dotnet run --project src/backend/SpacePulse.Host
-```
-
-When the app starts it creates and migrates the SQLite database and seeds users, rooms and devices before it accepts traffic (see [Persistence](#persistence-and-migrations)).
-
-The default connection string `Data Source=spacepulse.db` is relative. The file is therefore created in the **working directory of the process**. Set `ConnectionStrings__SpacePulse` to an absolute path if you want a fixed location. `*.db`, `*.db-wal` and `*.db-shm` are git-ignored.
-
-### Quick check (PowerShell)
-
-```powershell
-Invoke-RestMethod http://localhost:5080/health/live
-# Login: Content-Type application/json and an Origin equal to AllowedOrigin are mandatory (CSRF guard)
-$s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Invoke-RestMethod http://localhost:5080/api/v1/auth/login -Method Post -WebSession $s `
-  -ContentType 'application/json' -Headers @{ Origin = 'http://localhost:4200' } `
-  -Body '{"email":"emma@spacepulse.local","password":"<emma-password>"}'
-```
-
-The session cookie `__Host-spacepulse` is always `Secure` (ADR-0007 revision note). Browsers accept it on `http://localhost`. Non-browser clients such as `Invoke-RestMethod`/`curl` may not send it back over plain HTTP. For manual API checks over HTTP, enable `InsecureDevCookie` (Development only, see below).
+Setup, start/stop and demo run steps are kept out of the repository (local, git-ignored documentation).
 
 ## Configuration
 
@@ -138,8 +108,6 @@ Booking times in requests must be UTC strings ending in `Z` (`yyyy-MM-ddTHH:mm:s
   - `sqlite` opens the existing database file without creating it and runs `SELECT 1`.
   - `mqtt` requires the client to be connected **and** its subscriptions acknowledged.
 - **Probe mode for containers:** `dotnet SpacePulse.Host.dll --healthcheck [url]`. The default URL is `http://localhost:8080/health/ready`. The probe sends one GET with a 5 s timeout and exits with `0` on a 2xx response, otherwise `1`. It does **not** start the web host. The `aspnet` runtime image ships without `curl`, so [`deploy/backend.Containerfile`](../../deploy/backend.Containerfile) uses this mode in its `HEALTHCHECK`.
-
-  Locally you can run `dotnet run --project src/backend/SpacePulse.Host -- --healthcheck http://localhost:5080/health/ready`.
 
 ## MQTT ingestion
 

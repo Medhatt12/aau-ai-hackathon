@@ -200,14 +200,37 @@ internal sealed partial class DeviceIngestionPipeline(
                 return (accepted, (sink, ct) => sink.RecordDeviceOfflineAsync(notice, ct));
             }
 
-            if (kind == Kind.Telemetry && envelope.Occupancy is { } state)
+            if (kind == Kind.Telemetry)
             {
                 // Design §2.1 / ARCH-DEC-ITER02-30: Late = timeSynced ∧ receivedAt − deviceTime > staleThreshold, measured on the
                 // raw deviceTime (step 7 already replaced a skewed eventTime). Unsynced clocks are meaningless ⇒ ClockSkew only.
                 var late = envelope.TimeSynced && receivedAt - envelope.DeviceTime > timers.Value.StaleThreshold;
-                var observation = new OccupancyObservation(
-                    envelope.DeviceId, device.RoomId, envelope.BootId, state, eventTime, envelope.DeviceTime, receivedAt, clockSkew, late);
-                return (accepted, (sink, ct) => sink.RecordObservationAsync(observation, ct));
+
+                // ARCH-DEC-ITER03-7: noise of accepted, non-retained (step 0), not Late telemetry; level value only.
+                var noise = envelope.Sound is { } sound && !late
+                    ? new NoiseObservation(envelope.DeviceId, device.RoomId, sound.LevelDbA, sound.Calibrated, receivedAt)
+                    : null;
+                var observation = envelope.Occupancy is { } state
+                    ? new OccupancyObservation(envelope.DeviceId, device.RoomId, envelope.BootId, state, eventTime, envelope.DeviceTime, receivedAt, clockSkew, late)
+                    : null;
+                if (noise is null && observation is null)
+                {
+                    return (accepted, null);
+                }
+
+                return (accepted, async (sink, ct) =>
+                {
+                    // Noise first: the occupancy push of the same message already carries the new noise (design §3).
+                    if (noise is not null)
+                    {
+                        await sink.RecordNoiseAsync(noise, ct);
+                    }
+
+                    if (observation is not null)
+                    {
+                        await sink.RecordObservationAsync(observation, ct);
+                    }
+                });
             }
 
             return (accepted, null);
@@ -293,7 +316,8 @@ internal sealed partial class DeviceIngestionPipeline(
         bool TimeSynced,
         string? State,
         string? Reason,
-        OccupancyState? Occupancy)
+        OccupancyState? Occupancy,
+        SoundReading? Sound)
     {
         // Only called after successful schema validation, so required members exist with valid formats.
         public static Envelope Read(JsonElement root) => new(
@@ -310,8 +334,14 @@ internal sealed partial class DeviceIngestionPipeline(
             root.TryGetProperty("reason", out var reason) ? reason.GetString() : null,
             root.TryGetProperty("occupancy", out var occupancy) && occupancy.TryGetProperty("state", out var occupancyState)
                 ? ParseOccupancy(occupancyState.GetString())
+                : null,
+            root.TryGetProperty("sound", out var sound)
+                ? new SoundReading(sound.GetProperty("levelDbA").GetDouble(), sound.GetProperty("calibrated").GetBoolean())
                 : null);
     }
+
+    /// <summary><c>sound</c> of mqtt:telemetry@v1 (schema-validated: both members required).</summary>
+    private sealed record SoundReading(double LevelDbA, bool Calibrated);
 
     /// <summary>Per-device dedup cache and boot/sequence ordering state (mqtt:telemetry@v1 §4 steps 5–6).</summary>
     private sealed class DeviceTracking

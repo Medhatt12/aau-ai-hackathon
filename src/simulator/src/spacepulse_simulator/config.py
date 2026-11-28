@@ -41,6 +41,12 @@ ACTION_OFFLINE = "device-offline"
 ACTION_ONLINE = "device-online"
 OFFLINE_MODES = ("graceful", "silent")
 MAX_SCRIPT_SECONDS = 86_400
+# FEAT-014 / ARCH-DEC-ITER03-1: SIM_SCENARIO (non-empty) => scenario mode; else SIM_MODE (default manual).
+MODE_MANUAL = "manual"
+MODE_SCENARIO = "scenario"
+SIM_MODES = (MODE_MANUAL, MODE_SCENARIO)
+# ``status.sim.scenario`` label of every device in manual (control panel) mode.
+MANUAL_SCENARIO_LABEL = "manual-panel"
 # Allow-lists: a scenario can never carry credentials, backend timers or extra identity fields.
 _TOP_LEVEL_KEYS = frozenset({"scenario", "description", "orgId", "softwareVersion", "devices", "script"})
 _DEVICE_KEYS = frozenset({"deviceId", "roomId", "capabilities", "occupiedProbability", "initialOccupancy"})
@@ -107,6 +113,22 @@ class SimConfig:
     health_file: Path
     config_path: Path
     script: Script | None = None
+    # ``manual`` = control panel drives the devices (script/random walk ignored); ``scenario`` = legacy.
+    mode: str = MODE_SCENARIO
+
+    @property
+    def manual(self) -> bool:
+        return self.mode == MODE_MANUAL
+
+
+def select_mode(env: Mapping[str, str]) -> str:
+    """``SIM_SCENARIO`` non-empty wins (scenario mode); otherwise ``SIM_MODE`` (default ``manual``)."""
+    if env.get("SIM_SCENARIO", ""):
+        return MODE_SCENARIO
+    raw = env.get("SIM_MODE", "").strip().lower() or MODE_MANUAL
+    if raw not in SIM_MODES:
+        raise ConfigError(f"SIM_MODE must be one of {SIM_MODES}, got {raw!r}")
+    return raw
 
 
 def _int_env(env: Mapping[str, str], name: str, default: int) -> int:
@@ -306,6 +328,7 @@ def load_config(env: Mapping[str, str] | None = None, *, require_passwords: bool
     if not 1 <= port <= 65535:
         raise ConfigError(f"SIM_MQTT_PORT out of range: {port}")
     seed = _int_env(env, "SIM_SEED", 42)
+    mode = select_mode(env)
 
     config_path, selected = _config_path(env)
     try:
@@ -334,6 +357,10 @@ def load_config(env: Mapping[str, str] | None = None, *, require_passwords: bool
         raise ConfigError(f"SIM_SCHEMA_DIR {schema_dir} is not a directory")
 
     devices = _load_devices(scenario_doc.get("devices"), env, require_passwords)
+    if mode == MODE_MANUAL:
+        lacking = [d.device_id for d in devices if "occupancy" not in d.capabilities]
+        if lacking:
+            raise ConfigError(f"manual mode needs the occupancy capability on every device: {lacking}")
     return SimConfig(
         host=env.get("SIM_MQTT_HOST", "") or "localhost",
         port=port,
@@ -348,4 +375,5 @@ def load_config(env: Mapping[str, str] | None = None, *, require_passwords: bool
         health_file=Path(env.get("SIM_HEALTH_FILE", "") or DEFAULT_HEALTH_FILE),
         config_path=config_path,
         script=_load_script(scenario_doc.get("script"), devices),
+        mode=mode,
     )

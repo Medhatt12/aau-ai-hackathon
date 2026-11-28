@@ -8,6 +8,7 @@ namespace SpacePulse.Modules.Occupancy.Application;
 internal sealed class SensorRoom(string roomId, string deviceId, string evidenceClass, RoomOccupancySnapshot initial)
 {
     private volatile RoomOccupancySnapshot current = initial;
+    private volatile RoomNoiseSnapshot? noise;
 
     public string RoomId { get; } = roomId;
 
@@ -23,6 +24,13 @@ internal sealed class SensorRoom(string roomId, string deviceId, string evidence
     {
         get => current;
         set => current = value;
+    }
+
+    /// <summary>Latest noise (memory only, ARCH-DEC-ITER03-8); lock-free read, written only while holding <see cref="Gate"/>.</summary>
+    public RoomNoiseSnapshot? Noise
+    {
+        get => noise;
+        set => noise = value;
     }
 }
 

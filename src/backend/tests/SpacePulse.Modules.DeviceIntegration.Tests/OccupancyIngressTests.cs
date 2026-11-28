@@ -286,7 +286,9 @@ public sealed class OccupancyIngressTests
 
         Assert.Equal(RejectReasons.Duplicate, (await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), payload)).RejectReason);
 
-        Assert.Equal(1, harness.Occupancy.TotalCalls);
+        Assert.Single(harness.Occupancy.Observations);
+        Assert.Single(harness.Occupancy.Noise); // the fixture carries sound: one noise + one observation, nothing for the duplicate
+        Assert.Equal(2, harness.Occupancy.TotalCalls);
     }
 
     [Fact]
@@ -300,6 +302,51 @@ public sealed class OccupancyIngressTests
         Assert.True((await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), Telemetry("vacant", 11, now.AddSeconds(-3)))).Accepted);
 
         Assert.Equal([now, now.AddSeconds(-3)], harness.Occupancy.Observations.Select(o => o.EventAtUtc));
+    }
+
+    [Fact]
+    public async Task Sound_of_accepted_telemetry_is_forwarded_before_occupancy_with_level_calibrated_and_receipt_time()
+    {
+        // US-034-AC1/AC3, ARCH-DEC-ITER03-7.
+        var harness = new IngestionHarness();
+        var payload = Fixtures.Mutate(OccupancySound, o =>
+        {
+            o["deviceTime"] = harness.Time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            o["sound"] = new JsonObject { ["levelDbA"] = 61.5, ["windowSec"] = 10, ["calibrated"] = true };
+        });
+
+        Assert.True((await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), payload)).Accepted);
+
+        Assert.Equal(new NoiseObservation(Orion, "orion", 61.5, true, harness.Time.GetUtcNow()), Assert.Single(harness.Occupancy.Noise));
+        Assert.Equal(["noise", "observation"], harness.Occupancy.CallOrder);
+    }
+
+    [Fact]
+    public async Task Sound_of_Late_telemetry_is_not_forwarded()
+    {
+        var harness = new IngestionHarness();
+
+        await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), Telemetry("vacant", 1, harness.Time.GetUtcNow().AddSeconds(-31)));
+
+        Assert.True(Assert.Single(harness.Occupancy.Observations).Late);
+        Assert.Empty(harness.Occupancy.Noise);
+    }
+
+    [Fact]
+    public async Task Sound_only_telemetry_forwards_noise_without_observation()
+    {
+        var harness = new IngestionHarness();
+        var payload = Fixtures.Mutate(OccupancySound, o =>
+        {
+            o["deviceTime"] = harness.Time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            o.Remove("occupancy");
+        });
+
+        Assert.True((await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), payload)).Accepted);
+
+        var noise = Assert.Single(harness.Occupancy.Noise);
+        Assert.False(noise.Calibrated);
+        Assert.Empty(harness.Occupancy.Observations);
     }
 
     /// <summary>Valid simulated telemetry for <c>sim-orion-01</c> with the given occupancy state.</summary>

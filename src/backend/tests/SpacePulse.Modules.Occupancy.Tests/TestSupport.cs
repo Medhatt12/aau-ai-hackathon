@@ -44,6 +44,7 @@ internal sealed class OccupancyTestHost : IAsyncDisposable
         services.AddSingleton<TimeProvider>(time);
         services.AddSingleton(Events);
         services.AddScoped<IIntegrationEventHandler<RoomOccupancyUpdated>, RecordingHandler>();
+        services.AddScoped<IIntegrationEventHandler<RoomNoiseUpdated>, NoiseRecordingHandler>();
         services.AddOccupancyModule(configuration);
         provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
@@ -162,15 +163,30 @@ internal sealed class OccupancyTestHost : IAsyncDisposable
             return Task.CompletedTask;
         }
     }
+
+    private sealed class NoiseRecordingHandler(RecordedEvents events) : IIntegrationEventHandler<RoomNoiseUpdated>
+    {
+        public Task HandleAsync(RoomNoiseUpdated integrationEvent, CancellationToken cancellationToken)
+        {
+            events.AddNoise(integrationEvent);
+            return Task.CompletedTask;
+        }
+    }
 }
 
 internal sealed class RecordedEvents
 {
     private readonly ConcurrentQueue<RoomOccupancyUpdated> events = new();
+    private readonly ConcurrentQueue<RoomNoiseUpdated> noise = new();
 
     public IReadOnlyList<RoomOccupancyUpdated> All => events.ToArray();
 
+    /// <summary><see cref="RoomNoiseUpdated"/> events (separate from occupancy events, US-034).</summary>
+    public IReadOnlyList<RoomNoiseUpdated> Noise => noise.ToArray();
+
     public void Add(RoomOccupancyUpdated e) => events.Enqueue(e);
+
+    public void AddNoise(RoomNoiseUpdated e) => noise.Enqueue(e);
 
     public IReadOnlyList<RoomOccupancyUpdated> For(string roomId) => All.Where(e => e.Occupancy.RoomId == roomId).ToList();
 }

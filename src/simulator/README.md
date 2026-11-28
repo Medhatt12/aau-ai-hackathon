@@ -22,42 +22,67 @@ Simulates the six seeded rooms' presence devices (`sim-orion-01`, `sim-vega-01`,
   - Online status carries `sim: {scenario, seed}`.
 - Every payload is checked against the contract JSON Schema (`docs/architecture/contracts/schemas/`) before it is published. A payload that fails is logged and skipped.
 - Sensor values come from a seeded random walk per device (`random.Random(f"{seed}:{deviceId}")`). The values only describe results: there is no raw audio or people count. `messageId` and `bootId` are always random, so restarts never collide in backend dedup or ordering.
+- **Default since FEAT-014: manual mode.** A local control panel (`http://localhost:8090`) sets every room's signals by hand ([Manual mode](#manual-mode-control-panel-feat-014)). Scripted scenarios are still available: set `SIM_SCENARIO`.
 
-## Install and test
+## Configuration
 
-```powershell
-py -m venv src/simulator/.venv
-src/simulator/.venv/Scripts/python -m pip install -e "src/simulator[dev]"
-src/simulator/.venv/Scripts/python -m pytest src/simulator -q
-cd src/simulator; .venv/Scripts/python -m ruff check .; .venv/Scripts/python -m ruff format --check .; .venv/Scripts/python -m mypy
-```
-
-(Linux/macOS: `.venv/bin/python`.)
-
-## Run
-
-```powershell
-# Passwords come from the git-ignored .env (same variable names the broker uses). Never commit them.
-$env:MQTT_DEVICE_PASSWORD_SIM_ORION_01 = "..."   # ... one per device; startup fails fast if any are missing
-src/simulator/.venv/Scripts/spacepulse-sim          # or: python -m spacepulse_simulator
-$env:SIM_SCENARIO = "ghost-booking"; src/simulator/.venv/Scripts/spacepulse-sim   # scripted demo scenario
-```
+Setup, start/stop and demo run steps are kept out of the repository (local, git-ignored documentation).
 
 | Variable | Default | Notes |
 |---|---|---|
+| `SIM_MODE` | `manual` | `manual` (control panel) or `scenario` (legacy `SIM_CONFIG` random walk / script). Ignored when `SIM_SCENARIO` is set. Any other value exits with code `2`. |
+| `CAMERA_BRIDGE_TOKEN` | — (unset) | manual mode only. Enables `POST /api/camera/{roomId}` for the [demo camera bridge](../../tools/camera-bridge/README.md). It must be at least 32 characters and not a placeholder; otherwise the camera endpoint answers `503`. Never logged or shown. |
+| `SIM_PANEL_BIND` | `127.0.0.1` | manual mode only. Panel listen address; allowed: `127.0.0.1`, `0.0.0.0`, `::1`, `localhost`. Any other value exits with code `2` (fail closed). The container sets `0.0.0.0`. The port is fixed at `8090`. |
 | `SIM_MQTT_HOST` / `SIM_MQTT_PORT` | `localhost` / `1883` | |
 | `MQTT_DEVICE_PASSWORD_<DEVICEID upper snake>` | — (required) | e.g. `MQTT_DEVICE_PASSWORD_SIM_ORION_01`; never logged |
 | `SIM_HEARTBEAT_SECONDS` | `5` | 1–10; values > 10 are rejected (backend liveness: offline after 30 s) |
 | `SIM_TELEMETRY_SECONDS` | `5` | 1–10; values > 10 are rejected (contract: telemetry at least every 10 s; default leaves headroom) |
 | `SIM_SEED` | `42` | seeds sensor values; reported in `status.sim.seed` |
-| `SIM_SCENARIO` | — (unset) | **bundled scenario name**, e.g. `ghost-booking` or `baseline-6-rooms`. Must match `^[a-z0-9-]{1,40}$` and resolve to `<scenario dir>/<name>.json`; paths, `..`, extensions or unknown names exit with code `2` (SR-OCC-09). The file's `scenario` field must equal the name. **Takes precedence over `SIM_CONFIG`.** Compose default (devops): `ghost-booking`. |
+| `SIM_SCENARIO` | — (unset) | **bundled scenario name**, e.g. `ghost-booking` or `baseline-6-rooms`. Must match `^[a-z0-9-]{1,40}$` and resolve to `<scenario dir>/<name>.json`; paths, `..`, extensions or unknown names exit with code `2` (SR-OCC-09). The file's `scenario` field must equal the name. **Takes precedence over `SIM_CONFIG` and `SIM_MODE`** (scenario mode, no panel). Optional since FEAT-014. Compose default (devops): empty, so manual mode is used. |
 | `SIM_SCENARIO_DIR` | `src/simulator/scenarios` (source tree), else `./scenarios` (container: `/app/scenarios`) | operator setting; where `SIM_SCENARIO` names are looked up |
-| `SIM_CONFIG` | `scenarios/baseline-6-rooms.json` | path to a scenario file, used only when `SIM_SCENARIO` is unset; relative paths are resolved from the CWD first, then from `src/simulator/` |
+| `SIM_CONFIG` | `scenarios/baseline-6-rooms.json` | path to a scenario file, used only when `SIM_SCENARIO` is unset. Relative paths are resolved from the CWD first, then from `src/simulator/`. In manual mode only its **device list** is used (`occupiedProbability` and `script` are ignored). |
 | `SIM_SCHEMA_DIR` | `<repo>/docs/architecture/contracts/schemas` | the container sets `/app/schemas` |
 | `SIM_HEALTH_FILE` | `<tempdir>/spacepulse-sim.heartbeat` | `/tmp/spacepulse-sim.heartbeat` on Linux |
 | `SIM_LOG_LEVEL` | `INFO` | |
 
 Exit codes: `0` for a normal stop, `2` for a configuration error.
+
+## Manual mode: control panel (FEAT-014)
+
+The panel is selected when `SIM_SCENARIO` is empty and `SIM_MODE` is `manual` (the default). The simulator then serves a small **SIMULATED demo control panel** on port **8090**. It uses the Python stdlib `http.server` and needs no extra dependency. A **native run listens on `127.0.0.1:8090` only** (loopback, default). The container image sets `SIM_PANEL_BIND=0.0.0.0` so the panel is reachable inside the container network, and Compose publishes it **only** on `127.0.0.1:8090` of the host.
+
+- **One card per device-fed room** (6; Atlas has no device). Each card has these controls:
+  - Input source: Manual | Camera (demo, BR-030a)
+  - Occupancy: Occupied | Vacant | Unknown
+  - Noise: on/off, and a slider from 20 to 130 dBA
+  - Device: Online | Offline (graceful) | Offline (silent)
+  - A live readout of the last published message: state, confidence, noise, seq and publish time
+- **Defaults at every start** (PO-DEC-ITER03-5): Manual, Vacant, noise on at 35 dBA (`calibrated: false`), Online. The state is kept in memory only.
+- **Publishing:** the devices, topics, QoS, credentials and schemas are the same as in scenario mode. Online status carries `sim.scenario = "manual-panel"`. Heartbeat and telemetry are sent every 5 s, and any panel change is published within **1 s**. Only the simulator main loop publishes; the HTTP threads only change the in-memory state.
+  - The telemetry body contains `occupancy` (manual confidence 0.95; `unknown` has confidence 0). It contains `sound` only while noise is on. It never contains `item`.
+- **Offline (graceful):** the device publishes a retained `offline`/`shutdown` status, then disconnects.
+- **Offline (silent):** the device stays connected and publishes nothing (the backend marks it stale after 30 s).
+- **Online:** the device keeps the same `bootId`, `seq` keeps counting, and it publishes telemetry immediately. Offline devices are left out of the container health check.
+- **Camera source:** the room publishes `unknown` until the first valid camera signal arrives, and again whenever no valid signal has arrived for **more than 15 s**. Rejected requests do not count as signals. Switching back to Manual restores the manual value. See the [camera bridge README](../../tools/camera-bridge/README.md) (BR-030a notice, privacy).
+
+| Route | Purpose |
+|---|---|
+| `GET /` (+ `/panel.js`, `/panel.css`) | static page (fixed in-package map, no inline script, DOM `textContent` only) |
+| `GET /api/rooms` | `{simulated, cameraEnabled, cameraTimeoutSeconds, rooms[]}`. Each room has `roomId`, `deviceId`, `source`, `occupancy`, `noiseEnabled`, `noiseDbA`, `device`, `effectiveState`, `effectiveConfidence`, `camera`, and `last` (the readout) |
+| `POST /api/rooms/{roomId}` | partial update. It accepts only these keys: `source` (`manual`/`camera`), `occupancy` (`occupied`/`vacant`/`unknown`), `noiseEnabled` (bool), `noiseDbA` (finite number 20–130), `device` (`online`/`offline_graceful`/`offline_silent`) |
+| `POST /api/camera/{roomId}` | body exactly `{"state": "occupied"/"vacant", "confidence": 0..1}`, header `Authorization: Bearer <CAMERA_BRIDGE_TOKEN>`. Answers: `401` missing or wrong token, `503` token not configured, `409` room not in Camera mode, `429` more than about 10 requests/s |
+
+Request hygiene (security-requirements §8b, SR-PNL-01…09):
+
+- **Every request** must have `Host` exactly `localhost:8090` or `127.0.0.1:8090`; otherwise it gets `403`.
+- **A POST** needs all of the following:
+  - `Content-Type: application/json`; otherwise `415`.
+  - `Origin` exactly `http://localhost:8090` or `http://127.0.0.1:8090`; otherwise `403`. The camera endpoint may omit `Origin`.
+  - A `Content-Length` header (`411` if missing) of at most 1 KB (`413` if larger).
+  - Only the allowed keys (`400` for extra keys, `NaN`/`Infinity` or booleans as numbers).
+- Other methods, and `GET` on control URLs, get `405`. There are no CORS headers.
+- Every response carries a strict CSP, `X-Frame-Options: DENY`, `nosniff`, `no-referrer` and `no-store`.
+- The access log records only method, path, status and duration. A panel error never stops heartbeats or the health file.
 
 ## Health check (containers)
 
@@ -133,10 +158,14 @@ src/spacepulse_simulator/
   payloads.py  topics, envelope/seq/bootId, LWT, schema validator
   sensors.py   seeded derived-only sensor model
   device.py    one paho-mqtt 2.x client per device (LWT, connect, heartbeat, telemetry, shutdown)
-  runner.py    schedules (tick), health file, graceful shutdown
+  runner.py    schedules (tick), health file, graceful shutdown, manual-mode publish-on-change
   script.py    scenario script player (T0, timed steps, repeat/hold)
+  panel_state.py  FEAT-014 in-memory panel state (lock + change event) and PanelSensor
+  panel.py     FEAT-014 control panel HTTP server (stdlib ThreadingHTTPServer, validation, camera endpoint)
+  panel_index.html, panel.js, panel.css  panel static assets (package data)
   health.py    container health probe
-  __main__.py  CLI entry point (spacepulse-sim), SIGINT/SIGTERM handling
+  __main__.py  CLI entry point (spacepulse-sim), SIGINT/SIGTERM handling, starts the panel in manual mode
 tests/         pytest: contract fixtures, generated payloads, runner with a fake MQTT client, health,
-               scenario scripts with a fake clock (test_script.py)
+               scenario scripts with a fake clock (test_script.py), manual mode (test_manual_mode.py),
+               panel HTTP/security checks (test_panel.py)
 ```

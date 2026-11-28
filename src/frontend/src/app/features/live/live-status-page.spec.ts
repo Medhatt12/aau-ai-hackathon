@@ -334,4 +334,33 @@ describe('LiveStatusPage (FT-01, live-status-board v2)', () => {
     expect(layer?.getAttribute('aria-hidden')).toBe('true');
     expect(tile('orion').querySelector('[data-testid="tile-changed"]')).toBeNull();
   });
+
+  it('US-034: noise chip per tile as text (sr text spelled out); hub push updates it; Unknown dashed, never Quiet', async () => {
+    await open();
+    const conn = await connect();
+    await flushSnapshot();
+    const noise = (roomId: string): Element => tile(roomId).querySelector('[data-testid="tile-noise"]')!;
+    expect(text('[data-testid="tile-noise-text"]', tile('orion')))    .toBe('Quiet · 35.0 dB(A) · relative level');
+        expect(text('.sr-only', noise('orion'))).toBe('Quiet, 35.0 decibels A-weighted, relative level');
+    expect(noise('atlas').getAttribute('data-noise')).toBe('Unknown');
+    expect(noise('atlas').querySelector('span')?.className).toContain('border-dashed');
+    expect(text('[data-testid="evidence-badge"]', tile('orion'))).toBe('SIMULATED'); // labelling unchanged
+
+    conn.emit(
+      RoomStatusHubMethods.roomStatusChanged,
+      pushOf(roomStatus('orion', 'Orion', { sequence: 1001, noise: { level: 'Noisy', levelDbA: 71.2, calibrated: false, receivedAtUtc: '2026-11-27T09:10:31Z' } })),
+    );
+    await render();
+    expect(text('[data-testid="tile-noise-text"]', tile('orion'))).toBe('Noisy · 71.2 dB(A) · relative level');
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    conn.emit(
+      RoomStatusHubMethods.roomStatusChanged,
+      pushOf(roomStatus('orion', 'Orion', { sequence: 1002, noise: { level: 'Unknown', levelDbA: null, calibrated: null, receivedAtUtc: '2026-11-27T09:10:31Z' } })),
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    await render();
+    expect(noise('orion').getAttribute('data-noise')).toBe('Unknown');
+    expect(text('[data-testid="tile-noise-text"]', tile('orion'))).toBe('Unknown');
+  });
 });

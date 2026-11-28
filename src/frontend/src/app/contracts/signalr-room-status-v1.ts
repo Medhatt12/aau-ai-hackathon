@@ -1,6 +1,7 @@
 /**
  * Hand-written mirror of contract `signalr:room-status@v1`
- * (docs/architecture/contracts/signalr-room-status-v1.md, Accepted ITER-02-A1).
+ * (docs/architecture/contracts/signalr-room-status-v1.md, Accepted ITER-02-A1; v1.1 ITER-03-A1 adds
+ * `RoomStatus.noise`, pushed via `RoomStatusChanged` on the `RoomNoiseUpdated` trigger — no new hub method).
  * Server → client only; no client-callable hub methods (G5). Unknown properties and methods are ignored (C6).
  * Do not add fields that are not in the contract.
  */

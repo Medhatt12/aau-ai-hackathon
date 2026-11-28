@@ -77,6 +77,15 @@ const BADGE: Readonly<Record<HeadlineKind, string>> = {
           }
           {{ t.occupancy }}
         </dd>
+        <dt class="text-sm text-text-muted">Noise</dt>
+        <dd data-testid="tile-noise" [attr.data-noise]="t.noise.level">
+          <span
+            [class]="'inline-flex min-h-6 items-center rounded-sm border-2 px-2 text-sm font-medium text-text ' + noiseClasses()"
+          >
+            <span aria-hidden="true" data-testid="tile-noise-text">{{ t.noise.text }}</span
+            ><span class="sr-only">{{ t.noise.spoken }}</span>
+          </span>
+        </dd>
       </dl>
       @if (t.unconfirmed) {
         <p
@@ -113,4 +122,10 @@ export class RoomStatusTile {
   protected readonly headingId = computed(() => `room-${this.tile().roomId}-name`);
   protected readonly tileClasses = computed(() => TILE[this.tile().headline.kind]);
   protected readonly badgeClasses = computed(() => BADGE[this.tile().headline.kind]);
+  /** Neutral outlined chip (not colour-coded — the headline stays the only coloured element); Unknown dashed. */
+  protected readonly noiseClasses = computed(() =>
+    this.tile().noise.level === 'Unknown'
+      ? 'border-dashed border-border-strong bg-surface'
+      : 'border-solid border-border-strong bg-surface',
+  );
 }

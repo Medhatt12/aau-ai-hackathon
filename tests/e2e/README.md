@@ -1,7 +1,7 @@
 # SpacePulse E2E & acceptance checks (QA)
 
 Browser E2E (Playwright, Chromium only) plus an API-level acceptance script. Both run **against an already
-running stack** (`deploy/scripts/start.ps1`, app at <http://localhost:8080>); they never start/stop services.
+running stack**; they never start/stop services.
 
 | File | Covers |
 |---|---|
@@ -26,20 +26,6 @@ Playwright tracing/video/auto-screenshots are disabled (they could capture typed
 are masked in evidence screenshots. Global setup stores Emma's and Felix's session cookies in `.auth/`
 (git-ignored); global teardown logs both sessions out server-side and deletes the folder.
 
-## Run (PowerShell 7)
+## Run
 
-```powershell
-# once
-cd tests/e2e
-npm ci
-npx playwright install chromium
-
-# each run — set the two password env vars in your shell first (e.g. dot-source your local secrets script)
-npx playwright test                 # 13 tests, 1 worker, ~40 s, 4 logins
-pwsh ./api-checks.ps1               # from repo root: pwsh tests/e2e/api-checks.ps1
-```
-
-**Login rate limit:** the backend allows 5 logins / min per client IP. The Playwright suite uses 4 logins
-(2 in global setup, 2 in the UI tests); `api-checks.ps1` uses 2 valid + up to 6 wrong logins on purpose to
-trigger 429. Wait ≥ 60 s between the two commands and after `api-checks.ps1` before signing in again.
-Use `-SkipRateLimit` to skip the 429 part.
+Setup, start/stop and demo run steps are kept out of the repository (local, git-ignored documentation).

@@ -14,6 +14,7 @@ public sealed record RoomStatusDto(
     long Sequence,
     RoomStatusBookingDto Booking,
     RoomStatusOccupancyDto Occupancy,
+    RoomStatusNoiseDto Noise,
     object? Energy);
 
 /// <summary><c>RoomStatus.booking</c> (design §4.6/§6.3).</summary>
@@ -21,6 +22,12 @@ public sealed record RoomStatusBookingDto(string Now, DateTimeOffset? CurrentUnt
 
 /// <summary><c>RoomStatus.occupancy</c> (design §3/§6.3).</summary>
 public sealed record RoomStatusOccupancyDto(string State, string? UnknownReason, string? EvidenceClass, DateTimeOffset? LastUpdatedUtc, DateTimeOffset? ReceivedAtUtc);
+
+/// <summary>
+/// <c>RoomStatus.noise</c> (v1.1, US-034, signalr-room-status-v1 §2.1): always present; <c>levelDbA</c>/<c>calibrated</c>
+/// null when <c>level</c> is <c>Unknown</c>; <c>receivedAtUtc</c> null if no value was ever received.
+/// </summary>
+public sealed record RoomStatusNoiseDto(string Level, double? LevelDbA, bool? Calibrated, DateTimeOffset? ReceivedAtUtc);
 
 /// <summary>R4 <c>RoomStatusSnapshot</c>.</summary>
 public sealed record RoomStatusSnapshotDto(DateTimeOffset GeneratedAtUtc, IReadOnlyList<RoomStatusDto> Rooms);
@@ -35,12 +42,13 @@ public sealed record RoomStatusChangedMessage(
     long Sequence,
     RoomStatusBookingDto Booking,
     RoomStatusOccupancyDto Occupancy,
+    RoomStatusNoiseDto Noise,
     object? Energy)
 {
     public static RoomStatusChangedMessage From(RoomStatusDto status, DateTimeOffset pushedAtUtc)
     {
         ArgumentNullException.ThrowIfNull(status);
-        return new(RealtimeContract.Version, pushedAtUtc, status.RoomId, status.Name, status.Capacity, status.Sequence, status.Booking, status.Occupancy, status.Energy);
+        return new(RealtimeContract.Version, pushedAtUtc, status.RoomId, status.Name, status.Capacity, status.Sequence, status.Booking, status.Occupancy, status.Noise, status.Energy);
     }
 }
 

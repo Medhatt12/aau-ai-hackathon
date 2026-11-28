@@ -34,7 +34,7 @@ internal sealed partial class OccupancyStaleSweeper(
     }
 
     /// <summary>One sweep (also called directly by tests).</summary>
-    /// <returns>Number of stale transitions published.</returns>
+    /// <returns>Number of transitions published (occupancy stale + noise → Unknown, ARCH-DEC-ITER03-9).</returns>
     internal async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
         var published = 0;
@@ -43,6 +43,11 @@ internal sealed partial class OccupancyStaleSweeper(
             try
             {
                 if (await ingestion.PublishStaleIfDueAsync(room, cancellationToken))
+                {
+                    published++;
+                }
+
+                if (await ingestion.PublishNoiseUnknownIfDueAsync(room, cancellationToken))
                 {
                     published++;
                 }

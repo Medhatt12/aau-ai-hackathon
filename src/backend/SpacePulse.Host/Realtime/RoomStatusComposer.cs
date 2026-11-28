@@ -56,7 +56,12 @@ public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSe
             var tickets = ordered.ToDictionary(r => r.RoomId, r => sequence.Next(r.RoomId), StringComparer.Ordinal);
             var now = time.GetUtcNow();
             var board = await services.GetRequiredService<IBookingBoardQueries>().GetNowAsync(now, cancellationToken);
-            return ordered.Select(room => Build(room, tickets[room.RoomId], board.GetValueOrDefault(room.RoomId), occupancy.GetCurrent(room.RoomId))).ToList();
+            return ordered.Select(room => Build(
+                room,
+                tickets[room.RoomId],
+                board.GetValueOrDefault(room.RoomId),
+                occupancy.GetCurrent(room.RoomId),
+                occupancy.GetNoise(room.RoomId))).ToList();
         }
         finally
         {
@@ -68,7 +73,7 @@ public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSe
     }
 
     /// <summary>Pure mapping (no rules): rooms without a board entry are <c>Free</c>; <c>energy</c> is null until FEAT-007.</summary>
-    internal static RoomStatusDto Build(RoomDto room, long sequence, RoomBookingNowDto? booking, RoomOccupancyDto occupancy) =>
+    internal static RoomStatusDto Build(RoomDto room, long sequence, RoomBookingNowDto? booking, RoomOccupancyDto occupancy, RoomNoiseDto noise) =>
         new(
             room.RoomId,
             room.Name,
@@ -83,5 +88,6 @@ public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSe
                 occupancy.EvidenceClass,
                 occupancy.LastUpdatedUtc,
                 occupancy.ReceivedAtUtc),
+            new RoomStatusNoiseDto(noise.Level.ToString(), noise.LevelDbA, noise.Calibrated, noise.ReceivedAtUtc),
             Energy: null);
 }

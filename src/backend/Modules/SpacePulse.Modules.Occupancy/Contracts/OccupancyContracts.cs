@@ -41,10 +41,38 @@ public sealed record DeviceOfflineNotice(string DeviceId, string RoomId, Guid Bo
 /// <summary>Ordering reject of a registered device; <paramref name="RejectReason"/> is <c>out_of_order</c> or <c>stale_boot</c>.</summary>
 public sealed record QualityIncident(string DeviceId, string RoomId, Guid BootId, DateTimeOffset ReceivedAtUtc, string RejectReason);
 
+/// <summary>
+/// Latest <c>sound</c> of one accepted, non-retained, non-Late telemetry message (FEAT-014 design §3, ARCH-DEC-ITER03-7).
+/// Level value only — no audio data exists anywhere (BR-028/BR-030).
+/// </summary>
+public sealed record NoiseObservation(string DeviceId, string RoomId, double LevelDbA, bool Calibrated, DateTimeOffset ReceivedAtUtc);
+
+/// <summary>Noise class of a room (PO-DEC-ITER03-4; <see cref="Unknown"/> is never mapped to <see cref="Quiet"/>, BR-028).</summary>
+public enum NoiseLevel
+{
+    Quiet,
+    Normal,
+    Noisy,
+    Unknown,
+}
+
+/// <summary>
+/// Current noise of one room, class evaluated at read time (ARCH-DEC-ITER03-9). When <see cref="NoiseLevel.Unknown"/>,
+/// <paramref name="LevelDbA"/> and <paramref name="Calibrated"/> are <c>null</c>; <paramref name="ReceivedAtUtc"/> is the
+/// receipt time of the last value (<c>null</c> if none).
+/// </summary>
+public sealed record RoomNoiseDto(string RoomId, NoiseLevel Level, double? LevelDbA, bool? Calibrated, DateTimeOffset? ReceivedAtUtc);
+
+/// <summary>Integration event: a noise value was applied, or the room's noise just became Unknown (published once).</summary>
+public sealed record RoomNoiseUpdated(string RoomId);
+
 /// <summary>Implemented by Occupancy, called by DeviceIntegration (design §1.1).</summary>
 public interface IOccupancyIngestion
 {
     void ConfigureSensors(IReadOnlyCollection<RoomSensor> sensors);
+
+    /// <summary>ARCH-DEC-ITER03-7/8: keeps the latest noise of the room's sensor in memory (called before the occupancy update).</summary>
+    Task RecordNoiseAsync(NoiseObservation observation, CancellationToken ct);
 
     /// <summary>ARCH-DEC-ITER02-21: since = connected + subscribed time; <c>null</c> while disconnected.</summary>
     void ReportListening(DateTimeOffset? listeningSinceUtc);
@@ -69,6 +97,9 @@ public sealed record RoomOccupancyDto(
 public interface IOccupancyQueries
 {
     RoomOccupancyDto GetCurrent(string roomId);
+
+    /// <summary>Current noise; the class (incl. Unknown after &gt; 60 s) is computed at call time (ARCH-DEC-ITER03-9).</summary>
+    RoomNoiseDto GetNoise(string roomId);
 }
 
 /// <summary>

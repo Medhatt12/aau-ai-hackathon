@@ -103,6 +103,10 @@ sh "$script_dir/wait-healthy.sh" -p spacepulse -t "$timeout" || rc=$?
 t=$(timing)
 if [ "$rc" -eq 0 ]; then
   echo "SpacePulse is up ($t): http://localhost:8080"
+  # FEAT-014: panel in manual mode (default; not started when SIM_SCENARIO is set).
+  # The camera bridge is never started here (US-035-AC8, BR-030a).
+  # REV-FEAT-014-c1-F07: .env is deliberately not read here (secrets), so the line is a note, not a probe.
+  echo "Control panel (SIMULATED, loopback only): http://localhost:8090 (manual mode only - not started when SIM_SCENARIO is set)"
 else
   echo "SpacePulse did not become healthy ($t). Inspect: podman ps -a; podman logs --tail 100 <name>" >&2
 fi

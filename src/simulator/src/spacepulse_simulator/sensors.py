@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import random
-from typing import Any
+from typing import Any, Protocol
 
 SOUND_WINDOW_MIN_SEC = 10
+
+
+class Sensor(Protocol):
+    """What a :class:`~spacepulse_simulator.device.SimulatedDevice` needs from its signal source."""
+
+    def force(self, state: str) -> None: ...
+
+    def step(self) -> dict[str, Any]: ...
 
 
 class SensorModel:

@@ -1,4 +1,4 @@
-import { RoomStatus, RoomStatusSnapshot } from '../contracts/rest-spacepulse-api-v1';
+import { NoiseLevel, RoomNoise, RoomStatus, RoomStatusSnapshot } from '../contracts/rest-spacepulse-api-v1';
 import { RoomStatusChangedMessage } from '../contracts/signalr-room-status-v1';
 
 export interface RoomStatusOverrides {
@@ -6,9 +6,18 @@ export interface RoomStatusOverrides {
   readonly sequence?: number;
   readonly booking?: Partial<RoomStatus['booking']>;
   readonly occupancy?: Partial<RoomStatus['occupancy']>;
+  /** `undefined` ⇒ default Quiet 35 dB(A) uncalibrated; `null` here is passed through. */
+  readonly noise?: RoomNoise | null;
 }
 
-/** Contract-shaped `RoomStatus` (nulls always emitted). Default: fresh Vacant, Free, SIMULATED. */
+/** Contract v1.1 noise value (`level` Unknown ⇒ nulls). */
+export function noiseOf(level: NoiseLevel, levelDbA: number | null = null, calibrated: boolean | null = false): RoomNoise {
+  return level === 'Unknown'
+    ? { level, levelDbA: null, calibrated: null, receivedAtUtc: null }
+    : { level, levelDbA, calibrated, receivedAtUtc: '2026-11-27T09:10:30Z' };
+}
+
+/** Contract-shaped `RoomStatus` (nulls always emitted). Default: fresh Vacant, Free, SIMULATED, noise Quiet 35 relative. */
 export function roomStatus(roomId: string, name: string, overrides: RoomStatusOverrides = {}): RoomStatus {
   const base: RoomStatus = {
     roomId,
@@ -23,6 +32,7 @@ export function roomStatus(roomId: string, name: string, overrides: RoomStatusOv
       lastUpdatedUtc: '2026-11-27T09:10:30Z',
       receivedAtUtc: '2026-11-27T09:10:30Z',
     },
+    noise: overrides.noise === undefined ? noiseOf('Quiet', 35) : overrides.noise,
     energy: null,
   };
   return {
@@ -41,6 +51,7 @@ export function pushOf(room: RoomStatus, pushedAtUtc = '2026-11-27T09:10:31Z'): 
 export const ATLAS = roomStatus('atlas', 'Atlas', {
   capacity: 4,
   occupancy: { state: 'Unknown', unknownReason: 'NoSensor', evidenceClass: null, lastUpdatedUtc: null, receivedAtUtc: null },
+  noise: noiseOf('Unknown'),
 });
 
 /** The 7 seed rooms at "10:10:30 Vienna" (09:10:30Z), API order = sorted by name. */
