@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-11-27, human, DEC-010) |
 | Date | 2026-11-27 |
 | Deciders | architect (human confirms at Gate B) |
 | Related | [overview.md](../overview.md), FEAT-001…007, modular-monolith reference |

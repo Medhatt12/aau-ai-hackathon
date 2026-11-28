@@ -1,0 +1,194 @@
+# SpacePulse integrated local stack (Compose specification; run with Podman).
+#
+#   deploy/scripts/new-env.ps1        # once: create .env with random passwords (git-ignored)
+#   deploy/scripts/start.ps1          # build + start + wait until healthy -> http://localhost:8080
+#   deploy/scripts/stop.ps1           # stop and remove the containers (volumes are kept)
+#
+# Do NOT use `up --wait` (hangs with podman-compose, ADR-0002); start.ps1 polls
+# deploy/scripts/wait-healthy.ps1 instead. See deploy/README.md.
+# Project name is fixed so container/volume/network names are stable.
+name: spacepulse
+
+# Bounded container logs for EVERY service (US-001-AC6). Podman treats json-file
+# as an alias of k8s-file and honours max-size (log is truncated at that size);
+# max-file is ignored by Podman but honoured by Docker.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Device passwords (one MQTT account per simulated device, username = deviceId).
+x-device-passwords: &device-passwords
+  MQTT_DEVICE_PASSWORD_SIM_ORION_01: ${MQTT_DEVICE_PASSWORD_SIM_ORION_01:-}
+  MQTT_DEVICE_PASSWORD_SIM_VEGA_01: ${MQTT_DEVICE_PASSWORD_SIM_VEGA_01:-}
+  MQTT_DEVICE_PASSWORD_SIM_LYRA_01: ${MQTT_DEVICE_PASSWORD_SIM_LYRA_01:-}
+  MQTT_DEVICE_PASSWORD_SIM_NOVA_01: ${MQTT_DEVICE_PASSWORD_SIM_NOVA_01:-}
+  MQTT_DEVICE_PASSWORD_SIM_POLARIS_01: ${MQTT_DEVICE_PASSWORD_SIM_POLARIS_01:-}
+  MQTT_DEVICE_PASSWORD_SIM_CYGNUS_01: ${MQTT_DEVICE_PASSWORD_SIM_CYGNUS_01:-}
+
+services:
+  broker:
+    # eclipse-mosquitto 2.1.4; digest pinned per SEC-REQ-24 (resolved from local pull 2026-11-27).
+    image: docker.io/library/eclipse-mosquitto:2@sha256:339bc867f81aff6a22c106563858b2b52612b38e4aa783d8a8e018202168d984
+    # Non-root for the whole container (image user `mosquitto`).
+    user: "1883:1883"
+    # Generate passwd/acl from env inside the container, then exec mosquitto.
+    entrypoint: ["/bin/sh", "/spacepulse/mosquitto/generate-credentials.sh"]
+    command: []
+    environment:
+      # Values come from .env (git-ignored) or the process env. Empty => broker fails fast.
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:-}
+      MQTT_HEALTH_PASSWORD: ${MQTT_HEALTH_PASSWORD:-}
+      <<: *device-passwords
+    volumes:
+      # Committed, secret-free config + generator (read-only).
+      - ./mosquitto:/spacepulse/mosquitto:ro
+      # Persistence (retained status survives restart).
+      - broker-data:/mosquitto/data
+    tmpfs:
+      # Generated passwd/acl live only in container memory. `U` (Podman) chowns the
+      # tmpfs to the container user on every start; without it the tmpfs comes back
+      # root-owned after `podman start`/restart and the non-root init fails
+      # ("/mosquitto/generated is not writable"). Podman rejects uid=/gid= here.
+      - /mosquitto/generated:size=1m,mode=0700,U
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    ports:
+      # Loopback only by default. For the E84 kit on the isolated demo LAN set
+      # MQTT_HOST_BIND=0.0.0.0 in .env (documented risk, DEC-012).
+      - "${MQTT_HOST_BIND:-127.0.0.1}:${MQTT_HOST_PORT:-1883}:1883"
+    networks: [spacepulse]
+    healthcheck:
+      # Health user may read only $SYS/broker/uptime (retained => immediate reply).
+      # use_username_as_clientid: probes must never overlap (interval 10 s >> 3 s wait).
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -u spacepulse-health -P \"$$MQTT_HEALTH_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    logging: *default-logging
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Containerfile
+    image: localhost/spacepulse-backend:dev
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__SpacePulse: "Data Source=/data/spacepulse.db"
+      # Browser origin = the nginx front door (exact match on unsafe methods).
+      SpacePulse__Security__AllowedOrigin: ${SPACEPULSE_ALLOWED_ORIGIN:-http://localhost:8080}
+      # SEC-02 / CR-09: trust X-Forwarded-For only from the compose subnet (nginx
+      # overwrites it with the real peer). The backend port is NOT published.
+      SpacePulse__Security__TrustForwardedHeaders: "true"
+      SpacePulse__Security__KnownProxyNetworks__0: "10.89.10.0/24"
+      SpacePulse__Mqtt__Enabled: "true"
+      SpacePulse__Mqtt__Host: broker
+      SpacePulse__Mqtt__Port: "1883"
+      SpacePulse__Mqtt__Username: spacepulse-backend
+      # Informational only: the broker forces client id = username (use_username_as_clientid,
+      # SEC-03), so a second connection as spacepulse-backend kicks this one (CR-13).
+      SpacePulse__Mqtt__ClientId: spacepulse-backend
+      SpacePulse__Mqtt__Password: ${MQTT_BACKEND_PASSWORD:-}
+      # Demo users (ADR-0007). Emails/names are configuration; passwords are secrets (>= 12 chars).
+      SpacePulse__DemoUsers__0__Email: emma@spacepulse.local
+      SpacePulse__DemoUsers__0__DisplayName: Emma
+      SpacePulse__DemoUsers__0__Role: Employee
+      SpacePulse__DemoUsers__0__Password: ${SPACEPULSE_DEMO_PASSWORD_EMMA:-}
+      SpacePulse__DemoUsers__1__Email: ben@spacepulse.local
+      SpacePulse__DemoUsers__1__DisplayName: Ben
+      SpacePulse__DemoUsers__1__Role: Employee
+      SpacePulse__DemoUsers__1__Password: ${SPACEPULSE_DEMO_PASSWORD_BEN:-}
+      SpacePulse__DemoUsers__2__Email: felix@spacepulse.local
+      SpacePulse__DemoUsers__2__DisplayName: Felix
+      SpacePulse__DemoUsers__2__Role: FacilityManager
+      SpacePulse__DemoUsers__2__Password: ${SPACEPULSE_DEMO_PASSWORD_FELIX:-}
+    volumes:
+      # SQLite file (owned by the non-root app user, pre-created in the image).
+      - backend-data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    # Internal only: reachable from nginx on the compose network, no host port.
+    networks: [spacepulse]
+    depends_on:
+      broker:
+        condition: service_healthy
+    healthcheck:
+      # The aspnet image has no curl; the app has a probe mode (HealthProbe.cs).
+      test: ["CMD", "dotnet", "SpacePulse.Host.dll", "--healthcheck", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    logging: *default-logging
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Containerfile
+    image: localhost/spacepulse-frontend:dev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    ports:
+      # The single public entry point, loopback only.
+      - "127.0.0.1:${SPACEPULSE_HTTP_PORT:-8080}:8080"
+    networks: [spacepulse]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # busybox wget is present in the alpine-based image; checks nginx itself.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    logging: *default-logging
+
+  simulator:
+    build:
+      context: ..
+      dockerfile: deploy/simulator.Containerfile
+    image: localhost/spacepulse-simulator:dev
+    environment:
+      SIM_MQTT_HOST: broker
+      SIM_MQTT_PORT: "1883"
+      SIM_CONFIG: /app/scenarios/baseline-6-rooms.json
+      SIM_SCHEMA_DIR: /app/schemas
+      SIM_HEALTH_FILE: /tmp/spacepulse-sim.heartbeat
+      <<: *device-passwords
+    read_only: true
+    tmpfs:
+      # Sticky world-writable like a normal /tmp so it stays usable after restart.
+      - /tmp:size=1m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    networks: [spacepulse]
+    depends_on:
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "spacepulse_simulator.health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  broker-data:
+  backend-data:
+
+networks:
+  spacepulse:
+    # Fixed subnet: the backend trusts X-Forwarded-For only from this network
+    # (SpacePulse__Security__KnownProxyNetworks__0). Keep both in sync.
+    ipam:
+      config:
+        - subnet: 10.89.10.0/24

@@ -1,0 +1,90 @@
+/*
+ * SpacePulse design tokens — single source of truth for colours (docs/ux/design-system.md v1.1 §2–§7).
+ * Primitive hex values appear ONLY in this file. Components use semantic Tailwind utilities
+ * (bg-surface, text-text-muted, …) mapped in ../styles.css via @theme inline.
+ */
+:root {
+  /* 3.1 Base (light) */
+  --sp-color-bg: #f8fafc; /* ink-50 */
+  --sp-color-surface: #ffffff; /* white */
+  --sp-color-surface-raised: #ffffff; /* white + shadow */
+  --sp-color-surface-muted: #f1f5f9; /* ink-100 */
+  --sp-color-text: #0f172a; /* ink-900 */
+  --sp-color-text-muted: #475569; /* ink-600 */
+  --sp-color-border: #cbd5e1; /* ink-300 */
+  --sp-color-border-strong: #64748b; /* ink-500 */
+  --sp-color-primary: #0e7490; /* ocean-700 */
+  --sp-color-primary-hover: #155e75; /* ocean-800 */
+  --sp-color-on-primary: #ffffff;
+  --sp-color-focus-ring: #0e7490; /* ocean-700 */
+  --sp-color-danger: #b91c1c; /* red-700 */
+  --sp-color-on-danger: #ffffff;
+  --sp-color-warning: #b45309; /* amber-700 */
+  --sp-color-success: #15803d; /* leaf-700 */
+  --sp-color-info: #0e7490; /* ocean-700 */
+
+  /* 3.2 Status roles (not rendered in ITER-00; defined so later features use the same source) */
+  --sp-color-status-free: #15803d;
+  --sp-color-status-free-subtle: #f0fdf4;
+  --sp-color-status-occupied: #be123c;
+  --sp-color-status-occupied-subtle: #fff1f2;
+  --sp-color-status-reserved: #6d28d9;
+  --sp-color-status-reserved-subtle: #f5f3ff;
+  --sp-color-status-ghost: #b45309;
+  --sp-color-status-ghost-subtle: #fffbeb;
+  --sp-color-status-unknown: #475569;
+  --sp-color-status-unknown-subtle: #f1f5f9;
+
+  /* 3.3 Provenance */
+  --sp-color-sim: #0f172a; /* ink-900 */
+  --sp-color-on-sim: #ffffff;
+
+  /* 6. Elevation */
+  --sp-shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+  --sp-shadow-md: 0 4px 12px rgb(15 23 42 / 0.1);
+  --sp-shadow-lg: 0 12px 32px rgb(15 23 42 / 0.18);
+
+  /* 7. Motion */
+  --sp-duration-fast: 120ms;
+  --sp-duration-base: 200ms;
+  --sp-duration-slow: 320ms;
+  --sp-duration-highlight: 1200ms;
+}
+
+.dark {
+  --sp-color-bg: #020617; /* ink-950 */
+  --sp-color-surface: #0f172a; /* ink-900 */
+  --sp-color-surface-raised: #1e293b; /* ink-800 */
+  --sp-color-surface-muted: #1e293b; /* ink-800 */
+  --sp-color-text: #f8fafc; /* ink-50 */
+  --sp-color-text-muted: #94a3b8; /* ink-400 */
+  --sp-color-border: #1e293b; /* ink-800 */
+  --sp-color-border-strong: #64748b; /* ink-500 */
+  --sp-color-primary: #22d3ee; /* ocean-400 */
+  --sp-color-primary-hover: #67e8f9;
+  --sp-color-on-primary: #020617; /* ink-950 */
+  --sp-color-focus-ring: #22d3ee;
+  --sp-color-danger: #f87171; /* red-400 */
+  --sp-color-on-danger: #020617;
+  --sp-color-warning: #fbbf24; /* amber-400 */
+  --sp-color-success: #4ade80; /* leaf-400 */
+  --sp-color-info: #22d3ee;
+
+  --sp-color-status-free: #4ade80;
+  --sp-color-status-free-subtle: #0f172a;
+  --sp-color-status-occupied: #fb7185;
+  --sp-color-status-occupied-subtle: #0f172a;
+  --sp-color-status-reserved: #c4b5fd;
+  --sp-color-status-reserved-subtle: #0f172a;
+  --sp-color-status-ghost: #fbbf24;
+  --sp-color-status-ghost-subtle: #0f172a;
+  --sp-color-status-unknown: #94a3b8;
+  --sp-color-status-unknown-subtle: #0f172a;
+
+  --sp-color-sim: #f8fafc; /* ink-50 */
+  --sp-color-on-sim: #0f172a; /* ink-900 */
+
+  --sp-shadow-sm: none;
+  --sp-shadow-md: none;
+  --sp-shadow-lg: none;
+}

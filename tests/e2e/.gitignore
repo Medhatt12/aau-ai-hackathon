@@ -1,0 +1,5 @@
+node_modules/
+test-results/
+playwright-report/
+# Session cookies written by global setup (deleted by teardown) — never commit
+.auth/

@@ -1,0 +1,1 @@
+{"schemaVersion":"1.0","commandId":"6d1f9c2b-3a4e-4f5b-8c7d-8e9f0a1b2c04","deviceId":"sim-orion-01","type":"setIndicatorMode","params":{"mode":"eco"},"issuedAt":"2026-11-27T13:00:00.000Z","expiresAt":"2026-11-27T13:00:20.000Z","attempt":1,"trigger":"rule"}

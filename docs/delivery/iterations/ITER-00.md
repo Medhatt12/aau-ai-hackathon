@@ -4,10 +4,12 @@
 |---|---|
 | Time box | ~25 developer-hours (orchestrator delivery estimate, incl. review/QA/integration) — calendar dates pending DEC-001 |
 | Profile | hackathon |
-| Status | NOT_STARTED — **proposed, awaiting human approval** |
+| Status | BLOCKED on human actions (CI first run, `.env.example` commit, US-002 sign-off) — increment INTEGRATED; see [delivery report](../reports/ITER-00-delivery-report.md) |
 
 ## Goal (demo sentence)
-"One command starts the whole SpacePulse stack; it reports healthy; Emma signs in and sees six rooms; a SIMULATED device heartbeat is visible to the backend."
+"One command starts the whole SpacePulse stack; it reports healthy; Emma signs in and sees the seeded rooms (7, per [seed-data.md](../../architecture/seed-data.md)); Felix sees the 6 SIMULATED devices' last-seen updating."
+
+Scope decisions at iteration start (2026-11-27): read-only room list (R1) moved from stretch into committed scope (required by US-002-AC1 v2); FacilityManager-only `GET /api/v1/devices` (D1, rest-api-v1 §6 changelog) is the ITER-00 403 target for US-002-AC4 and the evidence for US-001-AC3; minimal `/admin/devices` page per [sign-in-and-app-shell.md](../../ux/specs/sign-in-and-app-shell.md).
 
 ## Committed scope
 | Story | Value rationale | Size | Mode | Evidence class |
@@ -59,4 +61,5 @@ None yet (first increment). From ITER-01 on: health, sign-in, heartbeat smoke.
 | Testcontainers + Podman unverified | Broker-level tests in compose smoke only |
 
 ## Demo plan
-Clean clone → `.env` from example → start command → health page green → sign in as Emma → shell shows name/role + SIMULATED device last-seen ticking.
+Clean clone → `.env` from example → start command → health page green → sign in as Emma → shell shows name/role + room list → Emma cannot open Devices (403) → sign in as Felix → Devices page shows 6 SIMULATED devices with last-seen ticking.
+

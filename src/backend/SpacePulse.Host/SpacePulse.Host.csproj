@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>spacepulse-backend-dev</UserSecretsId>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SpacePulse.BuildingBlocks\SpacePulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\Modules\SpacePulse.Modules.Identity\SpacePulse.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Modules\SpacePulse.Modules.Rooms\SpacePulse.Modules.Rooms.csproj" />
+    <ProjectReference Include="..\Modules\SpacePulse.Modules.DeviceIntegration\SpacePulse.Modules.DeviceIntegration.csproj" />
+  </ItemGroup>
+</Project>

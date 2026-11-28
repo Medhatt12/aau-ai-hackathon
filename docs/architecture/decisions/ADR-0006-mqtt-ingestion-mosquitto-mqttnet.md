@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-11-27, human, DEC-010; plain MQTT per DEC-012) |
 | Date | 2026-11-27 |
 | Deciders | architect, iot-engineer, security-engineer |
 | Related | BR-016…BR-018, BR-025, US-008, mqtt:telemetry@v1, mqtt:status@v1, mqtt:command@v1, mqtt:ack@v1 (owned by iot-engineer) |
@@ -22,7 +22,7 @@ Simulator and optional E84 kit publish derived occupancy; backend sends indicato
 - **Adapter (DeviceIntegration):** one MQTTnet client, QoS per contract, persistent session, auto-reconnect. Pipeline: parse → JSON-schema validate → topic deviceId == payload deviceId (topic is ACL-bound to the username) → deviceId registered + enabled → payload `roomId` == registered room → payload `source` matches registry source class → per-device ordering/dedup as defined in mqtt:telemetry@v1 (`bootId`/`seq`, `messageId`) → `IOccupancyIngestion.Record(...)`. Rejections are logged (no personal data) and counted.
 - **Time:** `receivedAtUtc` (backend `TimeProvider`) is authoritative for staleness, check-in window and coverage; device `deviceTime` (+ `timeSynced`) is diagnostic only, so an unsynchronised E84 clock cannot corrupt decisions. Topic/payload/ordering details are owned by the iot-engineer's contracts; where they differ from this ADR, the contract wins and this ADR is amended.
 - Device offline (status/LWT) → room `Unknown` immediately.
-- TLS (8883) optional for the E84 LAN link; plain 1883 accepted for the demo (human confirm).
+- Plain MQTT 1883 on an **isolated demo network** with the security-engineer's compensating controls — accepted by the human (DEC-012, 2026-11-27). TLS 8883 remains an option.
 
 ## Consequences
 - Positive: cross-device spoofing blocked by broker ACL; adapter adds registry/room/source checks; adapter contains no business rules.

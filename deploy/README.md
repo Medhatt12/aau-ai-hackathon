@@ -1,0 +1,139 @@
+# deploy/ — SpacePulse local stack (Podman)
+
+Owner: devops-engineer. Runtime: Podman 5.x + podman-compose ([ADR-0002](../docs/architecture/decisions/ADR-0002-podman-container-runtime.md)).
+Status: **full stack** (ITER-00-T05b): `broker` → `backend` → `frontend` (nginx), `broker` → `simulator`.
+
+| Path | Purpose |
+|---|---|
+| `compose.yaml` | Compose project `spacepulse`: services `broker`, `backend`, `frontend`, `simulator`; volumes `broker-data`, `backend-data`; network `spacepulse` (fixed subnet `10.89.10.0/24`) |
+| `backend.Containerfile` | .NET 10 SDK → `aspnet:10.0`, `restore --locked-mode`, runs as `$APP_UID`, SQLite on `/data` |
+| `frontend.Containerfile` | `node:24.22.3-slim` (`npm ci`, `ng build`) → `nginx-unprivileged:1.29.8-alpine` (digest-pinned), port 8080 |
+| `simulator.Containerfile` | `python:3.14-slim`, uid 10001, schemas copied to `/app/schemas` |
+| `nginx/default.conf.template` | SPA fallback + reverse proxy (`/api/`, `/hubs/` WebSocket, exactly `/health/live` + `/health/ready`) and security headers; rendered at container start (resolver from `/etc/resolv.conf`) |
+| `mosquitto/mosquitto.conf` | Broker config: listener 1883, `allow_anonymous false`, `use_username_as_clientid true`, passwd/acl from `/mosquitto/generated`, persistence, stdout logging, limits |
+| `mosquitto/acl.template` | ACL (no secrets): device `%u` patterns, `spacepulse-backend`, `spacepulse-health` (`$SYS/broker/uptime` read only) |
+| `mosquitto/devices.txt` | MQTT device users (= deviceIds from [seed-data.md](../docs/architecture/seed-data.md)) |
+| `mosquitto/generate-credentials.sh` | Broker entrypoint: builds `passwd` + `acl` **inside the container** on a tmpfs, fails fast on any empty password, then `exec mosquitto` |
+| `scripts/start.(ps1\|sh)` | **Single start command**: build images, `up -d`, wait until all 4 containers are healthy (90 s), print the URL |
+| `scripts/stop.(ps1\|sh)` | `down` (keeps volumes; `-Volumes` / `-v` deletes them) |
+| `scripts/new-env.(ps1\|sh)` | Create `.env` from `.env.example` with random 32-char passwords (never printed) |
+| `scripts/wait-healthy.(ps1\|sh)` | Poll container health (and optional URLs) until healthy or timeout (default 90 s) |
+| `scripts/acl-smoke.(ps1\|sh)` + `acl-smoke-inner.sh` | Automated broker ACL smoke test (SEC-REQ-13) |
+| `../.containerignore` | Allow-list build context (repo root): only `src/{backend,frontend,simulator}`, contract schemas, `deploy/nginx`; never `.env*`, `.git`, `bin/obj/node_modules/dist` |
+
+## Prerequisites
+
+- Podman 5.x with a running machine (`podman machine start`). Recommended machine memory **4 GiB** (TR-02; the first
+  backend/frontend build is the memory peak): `podman machine stop; podman machine set --memory 4096; podman machine start`.
+- podman-compose 1.6+ (`pip install podman-compose`). The PowerShell scripts find it on `PATH` or in the installed
+  Python's Scripts folders (system and per-user, `deploy/scripts/resolve-compose.ps1`); otherwise set
+  `SPACEPULSE_COMPOSE` (PowerShell) / `COMPOSE` (sh) to its full path.
+- PowerShell 7 (`pwsh`) for the `.ps1` scripts; any POSIX `sh` for the `.sh` scripts.
+
+## 1. Secrets (once)
+
+```powershell
+pwsh deploy/scripts/new-env.ps1          # creates git-ignored .env; -Force regenerates all passwords
+```
+
+Required variables (11): `MQTT_BACKEND_PASSWORD`, `MQTT_HEALTH_PASSWORD`, `MQTT_DEVICE_PASSWORD_SIM_{ORION,VEGA,LYRA,NOVA,POLARIS,CYGNUS}_01`,
+`SPACEPULSE_DEMO_PASSWORD_{EMMA,BEN,FELIX}` (demo passwords ≥ 12 chars). Optional: `MQTT_HOST_BIND` (default `127.0.0.1`),
+`MQTT_HOST_PORT` (1883), `SPACEPULSE_HTTP_PORT` (8080), `SPACEPULSE_ALLOWED_ORIGIN` (`http://localhost:8080`).
+Instead of `.env` you may export them in the process environment (CI); **process env values override `.env`**
+(podman-compose behaviour). Never paste the values into issues, logs or chat.
+
+## 2. Start / stop
+
+```powershell
+pwsh deploy/scripts/start.ps1            # build + start + wait; prints http://localhost:8080
+pwsh deploy/scripts/start.ps1 -NoBuild   # images already built (fast path, US-001-AC1 ≤ 90 s)
+pwsh deploy/scripts/stop.ps1             # down, volumes kept (-Volumes deletes SQLite + broker data)
+```
+```sh
+sh deploy/scripts/start.sh [--no-build]
+sh deploy/scripts/stop.sh [-v]
+```
+
+- `start` uses `--env-file .env` if `.env` exists (existence check only), otherwise verifies that every required
+  variable is set. It never prints secrets.
+- `start.ps1` builds the images with `podman build` and then runs `podman-compose up -d`. Reason: podman-compose 1.6.0
+  on **Windows** treats an absolute `C:\…` build context as a git URL and drops `dockerfile:` ("no Containerfile found"),
+  so `up --build` fails there. `start.sh` runs `podman-compose build` and then `up -d` (works on Linux/macOS).
+- After building, both scripts run `up -d --force-recreate`, so an already-running stack is replaced with containers
+  from the new images (DEF-002; volumes are kept). `-NoBuild` / `--no-build` uses plain `up -d` (running containers
+  are left as they are).
+- Do **not** use `up --wait` (hangs, ADR-0002); `wait-healthy` polls instead. `podman-compose up` itself already waits
+  for each `depends_on: service_healthy` in order, so most of the start time is spent in `up`.
+- `up -d` is bounded by the same timeout (`-TimeoutSeconds` / `START_TIMEOUT`, default 90 s); image builds run before
+  it and are not bounded. If `up` does not finish in time, the script aborts it, prints the current container status
+  (via `wait-healthy`) and exits 1; containers may be half-started, so run `stop` before retrying.
+- **Existing database from before 2026-11-28:** the Identity migration was regenerated (CR-03). If your
+  `spacepulse_backend-data` volume predates that, reset it once (deletes SQLite + broker data):
+  `pwsh deploy/scripts/stop.ps1 -Volumes` (sh: `sh deploy/scripts/stop.sh -v`), then `start` again.
+- Open <http://localhost:8080>. Only the frontend (nginx) is published (`127.0.0.1:8080`); the backend has no host port.
+  The broker is published on `127.0.0.1:1883` for the E84 kit / local tools.
+
+Measured (Podman 5.4.2, WSL, 4 CPU): cold image builds backend ≈ 5 min, frontend ≈ 3 min, simulator ≈ 2 min;
+`start.ps1 -NoBuild` from `down` to all-healthy 49–77 s; `start.ps1` with warm layer cache 160–170 s when backend
+sources changed (rebuild of the publish layer).
+
+## 3. Smoke checks
+
+> **Warning:** `acl-smoke` **stops `backend` and `simulator` for ~15 s** (see below). Never run it during a live demo
+> or while someone is testing the running stack (QA session); `/health/ready` returns 503 and sessions see errors.
+
+```powershell
+curl.exe -s -i http://localhost:8080/health/ready     # 200 {"status":"Healthy","checks":{"sqlite":"Healthy","mqtt":"Healthy"}}
+pwsh deploy/scripts/acl-smoke.ps1                     # broker ACL (SEC-REQ-13)
+```
+
+- `acl-smoke` runs inside the broker container (`podman exec`; credentials stay in the container env) and checks:
+  (a) anonymous and wrong-password connects refused, (b) `sim-orion-01` → own `status` delivered to the backend
+  subscriber, (c) `sim-orion-01` → `sim-vega-01/telemetry|status` **not** delivered, (d) `sim-orion-01` cannot receive
+  `sim-vega-01/cmd` while `sim-vega-01` (control) does, (e) backend reads `+/status`, `+/telemetry`; extra: devices
+  cannot read `$SYS`; plus an anonymous connect from a throwaway client container on the compose network.
+- Because the broker forces **client id = username** (`use_username_as_clientid`, SEC-03), two live connections with
+  the same username kick each other. `acl-smoke` therefore **stops the running `backend` and `simulator` containers**
+  for its duration (~15 s, `/health/ready` is 503 meanwhile) and starts them again afterwards; the smoke never uses one
+  username for two concurrent clients. `-NoQuiesce` (ps1) / `ACL_SMOKE_NO_QUIESCE=1` (sh) skips this.
+
+## Names created
+
+| Kind | Name |
+|---|---|
+| Containers | `spacepulse_broker_1`, `spacepulse_backend_1`, `spacepulse_frontend_1`, `spacepulse_simulator_1` |
+| Images | `localhost/spacepulse-backend:dev`, `localhost/spacepulse-frontend:dev`, `localhost/spacepulse-simulator:dev` |
+| Volumes | `spacepulse_broker-data` (`/mosquitto/data`), `spacepulse_backend-data` (`/data/spacepulse.db`) |
+| Network | `spacepulse_spacepulse`, subnet `10.89.10.0/24` (DNS: `broker`, `backend`, `frontend`, `simulator`) |
+
+If a `spacepulse_spacepulse` network from an older version exists with a different subnet, remove it once
+(`stop`, then `podman network rm spacepulse_spacepulse`); podman-compose does not recreate existing networks.
+
+## Security notes
+
+- **Forwarded headers (SEC-02 / CR-09):** nginx **overwrites** `X-Forwarded-For` with `$remote_addr` (never appends)
+  and sets `X-Forwarded-Proto`. The backend runs with `SpacePulse__Security__TrustForwardedHeaders=true` and trusts
+  them only from `SpacePulse__Security__KnownProxyNetworks__0=10.89.10.0/24` — keep it equal to the network subnet.
+- nginx passes `Host` and the browser `Origin` unchanged (backend CSRF check against `AllowedOrigin`). Headers:
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`,
+  `Content-Security-Policy: frame-ancestors 'none'` (kept minimal so Angular works). Under `/health` only `live` and
+  `ready` are proxied. All `proxy_set_header` lines are at server level (nginx drops inherited ones if a location sets any).
+- All containers run non-root with `cap_drop: [ALL]` and `no-new-privileges`; broker and simulator also `read_only`.
+  The broker tmpfs uses the Podman option `U` (chown to the container user on every start) — without it the tmpfs comes
+  back root-owned after `podman start` and the broker crash-loops. Podman-specific (Docker rejects `U`).
+- MQTT broker port is published on **127.0.0.1 only**. For the E84 kit on the *isolated* demo LAN set
+  `MQTT_HOST_BIND=0.0.0.0` and recreate — plain MQTT, accepted demo risk (DEC-012); rotate device passwords afterwards.
+- Limitation: secrets are container environment variables, visible via `podman inspect` to the local Podman user.
+  Podman secrets are the upgrade path.
+- Base images: mosquitto and nginx pinned by digest; `node:24.22.3-slim` exact; `dotnet/sdk:10.0`, `aspnet:10.0`,
+  `python:3.14-slim` are floating minor tags (pin digests before release, SEC-REQ-24).
+- Adding a device: `docs/architecture/seed-data.md`, `mosquitto/devices.txt`, `compose.yaml` (`x-device-passwords`),
+  `.env.example`, `scripts/start.*` (required list), then re-run `new-env` and recreate the stack.
+
+## Logs and retention (US-001-AC6)
+
+- All services log to stdout only; read with `podman logs --tail 300 <container>`. Verified: no demo e-mails,
+  display names or passwords in the logs of any container after logins.
+- Every service uses the shared `x-logging` anchor: driver `json-file` (Podman alias of `k8s-file`), `max-size: 10m`.
+  Podman **ignores `max-file`** (kept for Docker compatibility) and bounds the log by truncating at `max-size`.
+- Logs are removed with the containers (`stop`). Recreate the demo stack **at least every 7 days**.

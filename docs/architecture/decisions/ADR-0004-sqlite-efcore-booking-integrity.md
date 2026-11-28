@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-11-27, human, DEC-010) |
 | Date | 2026-11-27 |
 | Deciders | architect + database-engineer (human: engine choice) |
 | Related | BR-003, BR-006, BR-007, US-005-AC3, [domain-model.md](../domain-model.md) |

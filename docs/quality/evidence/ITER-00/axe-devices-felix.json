@@ -1,0 +1,12 @@
+{
+  "page": "devices-felix",
+  "url": "/admin/devices",
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+    "wcag22aa"
+  ],
+  "violations": []
+}

@@ -1,6 +1,6 @@
 # SpacePulse — Success Metrics
 
-Baselines are `UNKNOWN` (no pilot data). During the hackathon all product metrics are measured on **SIMULATED** data unless explicitly marked `HW-PHYSICAL`; demo numbers must state their evidence class. Sustainability figures are **estimates** (BR-026) and must be labelled "Estimate" wherever shown.
+Baselines are `UNKNOWN` (no pilot data). During the hackathon all product metrics are measured on **SIMULATED** data unless explicitly marked `HW-REMOTE` (Infineon Live Lab; the team has no E84 kits, so `HW-PHYSICAL` is not achievable, DEC-013); demo numbers must state their evidence class. Sustainability figures are **estimates** (BR-026) and must be labelled "Estimate" wherever shown.
 
 ## North-star metric
 | ID | Metric | Formula | Source | Baseline | Target (demo) | Target (pilot, later) |
@@ -15,7 +15,7 @@ Baselines are `UNKNOWN` (no pilot data). During the hackathon all product metric
 | M-04 | Wrongful release rate | auto-releases whose penalty appeal was upheld, or reported by booker as wrong ÷ auto-releases | Appeals (FEAT-006) | 0 in demo; < 5 % pilot | Yes |
 | M-05 | Auto-release latency | p95 of (release time − grace expiry) | Booking events | ≤ 60 s | Yes |
 | M-06 | Live update latency | p95 of (UI render time − backend receipt time) for occupancy changes; ≥ 20 samples | Test instrumentation | ≤ 2 s | Yes |
-| M-07 | Sensor-to-UI latency (physical) | p95 of (UI render − device event timestamp) | E84 + UI timestamps | ≤ 3 s | No — `HW-PHYSICAL` only |
+| M-07 | Hardware-to-UI latency (remote) | p95 of (UI render − backend receipt) for Live Lab board state changes, ≥ 10 samples | Live Lab session + UI timestamps | ≤ 3 s | No — `HW-REMOTE` only (stretch) |
 | M-08 | Unknown-state share | room-minutes in Unknown ÷ total room-minutes | Occupancy state history | < 5 % in demo with all devices online | Yes |
 | M-09 | Estimated energy saved (Estimate) | Σ rooms (Eco hours × configured power delta kW) — BR-026 | Mode history + room config | Shown with method; no accuracy claim | Yes |
 | M-10 | Eco share | room-hours in Eco ÷ room-hours outside bookings | Mode history | Reported (no target) | Yes |
@@ -28,7 +28,7 @@ Baselines are `UNKNOWN` (no pilot data). During the hackathon all product metric
 | D-03 | Startup | Time from single start command to all services healthy on a prepared machine | Startup log | ≤ 90 s (images present) |
 | D-04 | Labelling honesty | Screens showing sensor-derived data with an evidence-class badge ÷ such screens | UI review checklist | 100 % |
 | D-05 | Privacy | Payload fields from devices that contain raw audio/video/image data | Contract schema + broker capture | 0 |
-| D-06 | Hardware in the loop | At least one room driven by a physical E84 in the demo | Hardware evidence `HW-PHYSICAL` | 1 room (if DEC-002 hardware path is feasible); otherwise stated as SIMULATED |
+| D-06 | Hardware in the loop | A remote Infineon Live Lab E84 feeds the "Live Lab (remote)" room in the demo or in recorded evidence | Hardware evidence `HW-REMOTE` | Best effort (stretch); otherwise the demo is stated as fully SIMULATED (DEC-002, DEC-013) |
 | D-07 | Regression | Automated tests passing at final integration | CI run | 100 % of mandatory suites |
 
 ## Anti-metrics (do not optimize)

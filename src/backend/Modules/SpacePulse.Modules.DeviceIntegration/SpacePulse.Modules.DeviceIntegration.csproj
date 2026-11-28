@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="MQTTnet" />
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\SpacePulse.BuildingBlocks\SpacePulse.BuildingBlocks.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Single source of truth: schemas are linked from docs/architecture/contracts/schemas and copied to the output at build time (never hand-copied). -->
+    <None Include="$(SpacePulseContractsDir)schemas\mqtt-status-v1.schema.json" Link="contracts\schemas\mqtt-status-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(SpacePulseContractsDir)schemas\mqtt-telemetry-v1.schema.json" Link="contracts\schemas\mqtt-telemetry-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpacePulse.Modules.DeviceIntegration.Tests" />
+  </ItemGroup>
+</Project>

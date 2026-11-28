@@ -24,7 +24,7 @@ Emma (gets freed rooms, keeps her own bookings safe), Felix (higher utilization)
 ## Scope
 - **MVP (in scope):** check-in window; presence check-in (from occupancy); manual check-in; verified/unverified ghost classification; auto-release of verified ghost bookings; early release; configurable demo timers.
 - **Out of scope:** EcoPoints effects (FEAT-006), notifications (US-014, COULD), automatic end of checked-in bookings when the room empties (later), location-verified check-in, FacilityManager manual release of Unconfirmed bookings (later).
-- **Simulated vs physical:** demonstrated with the simulator scenario "ghost-booking" (`SIMULATED`); if FEAT-005 is delivered, one room may run `HW-PHYSICAL` with the same AC.
+- **Simulated vs physical:** demonstrated with the simulator scenario "ghost-booking" (`SIMULATED`). No E84 kits exist (DEC-013); a remote Live Lab board cannot sense the demo room, so ghost-booking AC are verified only as `SIMULATED`.
 
 ## Business rules
 `BR-002` roles, `BR-011` check-in window, `BR-012` ghost booking / verified, `BR-013` auto-release, `BR-014` demo timers, `BR-015` early release, `BR-016` Unknown handling — see [business-rules.md](../business-rules.md).
@@ -54,7 +54,7 @@ Production defaults used in AC: check-in opens 10 min before start, grace 10 min
 - `US-011-AC7` — Given the environment sets grace = 1 min (demo), When a booking's details are shown, Then the effective grace "1 min (demo setting)" is displayed (BR-014).
 - `US-011-AC8` — Given the backend is stopped at 10:09:50 and is up again at 10:10:20, When 10:10 has passed, Then the booking is released exactly once, within 60 s of startup.
 
-**Evidence class:** `SIMULATED` (scenario "ghost-booking"); optional `HW-PHYSICAL` re-run with US-015.
+**Evidence class:** `SIMULATED` (scenario "ghost-booking").
 
 ### US-012 — Manual check-in
 **As** Emma **I want** to check in to my booking **so that** it is kept even if no sensor confirms my presence.
@@ -62,7 +62,7 @@ Production defaults used in AC: check-in opens 10 min before start, grace 10 min
 | Field | Value |
 |---|---|
 | Feature | `FEAT-004` |
-| Priority | MUST, Tier 1 (80 h band) |
+| Priority | MUST, Tier 1 (committed scope) |
 | Size / estimate | S / 3 h |
 | Type | user story |
 | Status | NOT_STARTED |
@@ -81,7 +81,7 @@ Production defaults used in AC: check-in opens 10 min before start, grace 10 min
 | Field | Value |
 |---|---|
 | Feature | `FEAT-004` |
-| Priority | MUST, Tier 1 (80 h band) |
+| Priority | MUST, Tier 1 (committed scope; first cut if over budget) |
 | Size / estimate | S / 2 h |
 | Type | user story |
 | Status | NOT_STARTED |
@@ -104,7 +104,7 @@ Concise story and AC in [backlog.md](../backlog.md#concise-stories-not-yet-in-a-
 ## Risks and assumptions
 - Presence cannot identify who is present (limitation in [mvp-scope.md](../mvp-scope.md)).
 - Manual check-in is not location-verified; a user could check in remotely (accepted MVP limitation).
-- Proposed DEC-006 (no release on Unknown) and DEC-008 (demo timers) need confirmation.
+- DEC-006 (no release on Unknown) and DEC-008 (demo timers) accepted 2026-11-27.
 
 ## Definition of Ready check
 - [x] Objective and value clear
@@ -113,7 +113,7 @@ Concise story and AC in [backlog.md](../backlog.md#concise-stories-not-yet-in-a-
 - [x] Dependencies identified
 - [ ] UX input available — pending INIT-T03
 - [ ] Architecture input available — pending INIT-T02
-- [x] Environment/hardware limitations documented (simulated; optional HW via FEAT-005)
+- [x] Environment/hardware limitations documented (simulated only; no E84 kits, DEC-013)
 - [x] Sliceable into increments (US-011 → US-012 → US-013)
 
 **Verdict:** product-ready; READY once UX and architecture inputs exist.

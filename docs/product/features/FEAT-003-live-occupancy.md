@@ -24,7 +24,7 @@ Emma (find really free rooms), Felix (oversight) — [personas.md](../personas.m
 ## Scope
 - **MVP (in scope):** device simulator with scripted scenarios; derived occupancy state per room (`Occupied` / `Vacant` / `Unknown`); validation of device messages; live board with booking status, occupancy and evidence badge.
 - **Out of scope:** people counting accuracy, heat maps, historical analytics (FEAT-008), device provisioning UI, device health view (US-010, COULD).
-- **Simulated vs physical:** everything here is `SIMULATED`. Physical input arrives through FEAT-005 (US-015) using the same contract; the badge then shows `HW-PHYSICAL`.
+- **Simulated vs physical:** everything here is `SIMULATED`; the team has no E84 kits (DEC-013). A remote Infineon Live Lab board may feed a separate room "Live Lab (remote)" via FEAT-005 (US-015, stretch) using the same contract; that room's badge then shows `HW-REMOTE`.
 
 ## Business rules
 `BR-009` visibility, `BR-016` Unknown handling (stale > 30 s), `BR-017` derived data only / validation / 7-day retention, `BR-018` evidence labelling, `BR-030` privacy baseline — see [business-rules.md](../business-rules.md).
@@ -40,7 +40,7 @@ Emma (find really free rooms), Felix (oversight) — [personas.md](../personas.m
 | Priority | MUST, Tier 0 |
 | Size / estimate | S / 3 h |
 | Type | technical enabler (executable verification required) |
-| Status | NOT_STARTED |
+| Status | READY — AC1–AC2 (ITER-00, 2026-11-27); AC3–AC4 NOT_STARTED (ITER-02) |
 
 - `US-007-AC1` — Given the simulator is configured for ≥ 6 rooms, When it starts, Then each simulated device publishes a heartbeat at least every 10 s and its occupancy state on every change and at least every 10 s.
 - `US-007-AC2` — Given every simulator message, When validated against the telemetry contract, Then it passes and contains only derived fields (no audio, video or image data) and source `SIMULATED` (BR-017, BR-018, BR-030).
@@ -68,7 +68,7 @@ Emma (find really free rooms), Felix (oversight) — [personas.md](../personas.m
 - `US-008-AC6` — Given room "Atlas" has no assigned device, Then its state is permanently `Unknown` with reason "No sensor".
 - `US-008-AC7` — Given occupancy events older than 7 days, When the daily retention run completes, Then they are no longer retrievable (BR-017).
 
-**Evidence class:** `SIMULATED` (same AC re-run as `HW-PHYSICAL` via US-015).
+**Evidence class:** `SIMULATED` (same AC may be re-run for the "Live Lab (remote)" room as `HW-REMOTE` via US-015).
 
 ### US-009 — Live room status board
 **As** Emma **I want** a live board of all rooms with booking status and current occupancy **so that** I see real usage at a glance.
@@ -81,12 +81,12 @@ Emma (find really free rooms), Felix (oversight) — [personas.md](../personas.m
 | Type | user story |
 | Status | NOT_STARTED |
 
-- `US-009-AC1` — Given 6 seeded rooms, When Emma opens the board, Then each room shows name, capacity, booking status now (`Free` / `Booked` / `Checked-in`), occupancy (`Occupied` / `Vacant` / `Unknown`), evidence badge (`SIMULATED` / `HW-PHYSICAL`) and last-updated time.
+- `US-009-AC1` — Given 6 seeded rooms, When Emma opens the board, Then each room shows name, capacity, booking status now (`Free` / `Booked` / `Checked-in`), occupancy (`Occupied` / `Vacant` / `Unknown`), evidence badge (`SIMULATED` / `HW-REMOTE`) and last-updated time.
 - `US-009-AC2` — Given the board is open, When a room's occupancy changes, Then the board shows the new state without reload within 2 s at p95 of backend receipt (simulated environment, 6 rooms, ≥ 20 changes) (M-06).
 - `US-009-AC3` — Given a room is `Unknown`, Then it is shown with the text "Unknown" and a style distinct from `Vacant` (not color-only).
 - `US-009-AC4` — Given a booking is auto-released or cancelled, Then the room's booking status on the board changes to `Free` within 2 s.
 - `US-009-AC5` — Given the live connection drops, When 10 s pass, Then a banner "Live updates paused" is shown and values are marked stale; When the connection returns, Then the board refreshes to current values automatically.
-- `US-009-AC6` — Given all rooms are fed by the simulator, Then 100 % show the `SIMULATED` badge and none is labelled physical (BR-018).
+- `US-009-AC6` — Given all rooms are fed by the simulator, Then 100 % show the `SIMULATED` badge and none is labelled hardware (BR-018).
 - `US-009-AC7` — Given Ben's booking in Orion, When Emma views the board, Then she sees "Booked" without Ben's name or title (BR-009).
 
 **Evidence class:** `SIMULATED`.
@@ -110,7 +110,7 @@ Concise story and AC in [backlog.md](../backlog.md#concise-stories-not-yet-in-a-
 - [x] Dependencies identified
 - [ ] UX input available — pending INIT-T03
 - [ ] Architecture input available — pending INIT-T02 / INIT-T06 contracts
-- [x] Environment/hardware limitations documented (simulator only; physical via FEAT-005)
+- [x] Environment/hardware limitations documented (simulator only; no E84 kits, DEC-013; optional `HW-REMOTE` via FEAT-005)
 - [x] Sliceable into increments (US-007 → US-008 → US-009)
 
 **Verdict:** product-ready; READY once contracts and UX spec exist.

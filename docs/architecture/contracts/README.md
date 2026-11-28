@@ -9,7 +9,7 @@ Contract IDs follow `<kind>:<name>@v<major>`. Breaking change ⇒ new major + ne
 
 | Contract ID | File | Owner | Producer → Consumer | Status |
 |---|---|---|---|---|
-| `rest:spacepulse-api@v1` | [rest-api-v1.md](rest-api-v1.md) | architect | backend → SPA, tests | Proposed |
+| `rest:spacepulse-api@v1` | [rest-api-v1.md](rest-api-v1.md) | architect | backend → SPA, tests | Accepted (ITER-00-A1; D1 + health added) |
 | `signalr:room-status@v1` | [signalr-room-status-v1.md](signalr-room-status-v1.md) | architect | backend → SPA | Proposed |
 | `mqtt:telemetry@v1` | [mqtt-telemetry-v1.md](mqtt-telemetry-v1.md) | **iot-engineer** | simulator / E84 → backend | per owner |
 | `mqtt:status@v1` | [mqtt-status-v1.md](mqtt-status-v1.md) | **iot-engineer** | simulator / E84 → backend | per owner |
@@ -23,7 +23,8 @@ Internal (non-contract) interfaces: module `*.Contracts` C# interfaces and integ
 | Topic | Rule |
 |---|---|
 | Time | ISO-8601 UTC with `Z` on the wire (`2026-11-27T09:50:00Z`); UI converts to org timezone (BR-003) |
-| IDs | Room IDs are lowercase slugs (`orion`), identical across REST, SignalR and MQTT; booking/user IDs are GUIDs |
+| IDs | Room IDs are lowercase slugs (`orion`), identical across REST, SignalR and MQTT; booking/user IDs are GUIDs. Canonical seeded rooms, device IDs (`sim-<roomId>-01`) and MQTT usernames: [seed-data.md](../seed-data.md) |
+| MQTT topics | `spacepulse/v1/aau/devices/{deviceId}/{telemetry\|status\|cmd\|ack}` (MVP `orgId` = `aau`) |
 | Enums | REST/SignalR: PascalCase strings (`Occupied`, `AutoReleased`); evidence class `SIMULATED` \| `HW-PHYSICAL` \| `HW-REMOTE` |
 | JSON | camelCase properties; nulls omitted only where stated |
 | Privacy | No booker identity in shared payloads (BR-009); no raw sensor media anywhere (BR-030) |

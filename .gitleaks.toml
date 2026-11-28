@@ -1,0 +1,16 @@
+# gitleaks configuration (ITER-00-T06). Default rule set + a narrow path allow-list.
+# Only test sources that contain hard-coded *dummy* passwords for in-memory test hosts are allow-listed:
+#   - backend test projects: C# sources under src/backend/tests/<project>/
+#   - frontend unit tests: *.spec.ts under src/frontend/src/
+# Never add deploy/, .env*, production sources or docs here; fix or rotate real findings instead.
+title = "SpacePulse gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test-only dummy credentials (backend tests, frontend specs)"
+paths = [
+  '''^src/backend/tests/[^/]+/.+\.cs$''',
+  '''^src/frontend/src/.+\.spec\.ts$''',
+]

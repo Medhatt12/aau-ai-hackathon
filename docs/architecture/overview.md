@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Owner | architect |
-| Status | PROPOSED (INIT-T02) — awaiting Gate B review |
+| Status | ACCEPTED (2026-11-27) — ADR-0003…0009 accepted by human (DEC-010); plain MQTT on isolated demo network (DEC-012) |
 | Version | 1 (2026-11-27) |
 | Inputs | [product brief](../product/product-brief.md), [business rules](../product/business-rules.md), [MVP scope](../product/mvp-scope.md), FEAT-002/003/004, [technology baseline](../engineering/technology-baseline.md), ADR-0002 |
 
@@ -52,7 +52,7 @@ flowchart TB
 |---|---|---|---|---|
 | `broker` | `docker.io/library/eclipse-mosquitto:2` (tag UNVERIFIED, pin digest in Iteration 0) | 1883 (LAN, for E84 only) | `mosquitto_sub` on `$SYS` with health user | — |
 | `backend` | `deploy/backend.Containerfile` (.NET 10 SDK → aspnet runtime) | internal only | `GET /health/ready` (DB + broker connected) | broker healthy |
-| `frontend` | `deploy/frontend.Containerfile` (Node LTS build → nginx unprivileged) | 8080 | `GET /` | backend healthy |
+| `frontend` | `deploy/frontend.Containerfile` (Node LTS build → nginx unprivileged) | 8080 (proxies `/api/`, `/hubs/`, `/health/live`, `/health/ready` to backend) | `GET /` | backend healthy |
 | `simulator` | `deploy/simulator.Containerfile` (Python 3.x slim) | none | process alive + publishes heartbeat | broker healthy |
 
 Startup: `podman compose up -d` then **poll** `podman inspect --format '{{.State.Health.Status}}'` (no `up --wait`, ADR-0002). Same-origin via nginx removes CORS and lets the auth cookie flow to the hub.
@@ -145,13 +145,13 @@ sequenceDiagram
 | ADR | Title | Status |
 |---|---|---|
 | ADR-0002 | Podman container runtime | Accepted |
-| [ADR-0003](decisions/ADR-0003-modular-monolith.md) | Modular monolith with capability modules | Proposed |
-| [ADR-0004](decisions/ADR-0004-sqlite-efcore-booking-integrity.md) | SQLite + EF Core; slot-claim double-booking guard | Proposed |
-| [ADR-0005](decisions/ADR-0005-realtime-signalr-rest-resync.md) | SignalR push + REST snapshot resync | Proposed |
-| [ADR-0006](decisions/ADR-0006-mqtt-ingestion-mosquitto-mqttnet.md) | MQTT ingestion: Mosquitto + MQTTnet, per-device auth/ACL | Proposed |
-| [ADR-0007](decisions/ADR-0007-demo-authentication.md) | Demo authentication: seeded users + cookie | Proposed |
-| [ADR-0008](decisions/ADR-0008-frontend-toolchain.md) | Angular + Tailwind; pinned Node LTS | Proposed |
-| [ADR-0009](decisions/ADR-0009-simulator-first-class-device-source.md) | Simulator as first-class labelled device source | Proposed |
+| [ADR-0003](decisions/ADR-0003-modular-monolith.md) | Modular monolith with capability modules | Accepted (DEC-010) |
+| [ADR-0004](decisions/ADR-0004-sqlite-efcore-booking-integrity.md) | SQLite + EF Core; slot-claim double-booking guard | Accepted (DEC-010) |
+| [ADR-0005](decisions/ADR-0005-realtime-signalr-rest-resync.md) | SignalR push + REST snapshot resync | Accepted (DEC-010) |
+| [ADR-0006](decisions/ADR-0006-mqtt-ingestion-mosquitto-mqttnet.md) | MQTT ingestion: Mosquitto + MQTTnet, per-device auth/ACL | Accepted (DEC-010, DEC-012) |
+| [ADR-0007](decisions/ADR-0007-demo-authentication.md) | Demo authentication: seeded users + cookie | Accepted (DEC-010) |
+| [ADR-0008](decisions/ADR-0008-frontend-toolchain.md) | Angular + Tailwind; pinned Node LTS | Accepted (DEC-010) |
+| [ADR-0009](decisions/ADR-0009-simulator-first-class-device-source.md) | Simulator as first-class labelled device source | Accepted (DEC-010) |
 
 Contracts: [contracts/README.md](contracts/README.md). Domain: [domain-model.md](domain-model.md). Security: [security-boundaries.md](security-boundaries.md). Conventions: [guidelines.md](guidelines.md).
 
@@ -164,5 +164,5 @@ Contracts: [contracts/README.md](contracts/README.md). Domain: [domain-model.md]
 | TR-03 (=RISK-002) | Node 23 non-LTS vs Angular support matrix | Build breaks / CLI warnings | Pin Node LTS (ADR-0008) via `.nvmrc` + `engines` + CI `setup-node` |
 | TR-04 | E84 MQTT/Wi-Fi/TLS capability and clock sync unverified | No HW-PHYSICAL room; wrong timestamps | Backend receipt time is authoritative (ADR-0006); swap rule to SIMULATED — embedded/iot |
 | TR-05 | In-process events lost on crash between commit and handler | Missed presence check-in, missing reward | Evaluator recomputes from occupancy history (D7); Rewards idempotent by (bookingId, ruleId) + reconciliation on startup |
-| TR-06 | Plain MQTT on demo LAN exposes device credentials | Spoofed telemetry | Per-device creds + ACL; TLS 8883 optional; accepted demo risk → human |
+| TR-06 | Plain MQTT on demo LAN exposes device credentials | Spoofed telemetry | Per-device creds + ACL; isolated demo network + compensating controls; TLS 8883 optional — risk accepted by human (DEC-012) |
 | TR-07 | Testcontainers with Podman unverified | Broker integration tests blocked | Prefer compose-based smoke + in-process fake broker adapter for unit tests |

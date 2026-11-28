@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | ID | `mqtt:telemetry@v1` |
-| Status | **Proposed** — awaiting architect approval (INIT-T06) |
+| Status | **Accepted** — architect approval 2026-11-27 (ITER-00) |
 | Owner | iot-engineer (MQTT detail, delegated by architect) |
 | Producers | Python simulator (python-developer), PSoC Edge E84 firmware (embedded-engineer) |
 | Consumers | Backend `DeviceIntegration` adapter (MQTTnet, dotnet-developer) |
 | Linked | FEAT-003 (US-007, US-008, US-009), FEAT-004 (US-011), FEAT-005 (US-015), FEAT-010 (US-025/026), FEAT-011 (US-027); BR-016, BR-017, BR-018, BR-028, BR-030 |
 | Related | [`mqtt:status@v1`](mqtt-status-v1.md), [`mqtt:command@v1`](mqtt-command-v1.md), [`mqtt:ack@v1`](mqtt-ack-v1.md), [strategy](../../hardware/device-communication-and-simulation.md) |
-| Version | 1.0.0 (2026-11-27) |
+| Version | 1.0.3 (2026-11-27) |
 
 ## 1. Topic and delivery
 
@@ -32,7 +32,7 @@
 | `messageId` | UUID | unique per message; dedup key |
 | `deviceId` | string | must equal topic `{deviceId}` (checked by backend); topic ↔ publisher binding is enforced by the broker ACL (see §4 *Identity binding*) |
 | `roomId` | string | device's configured room; backend registry is authoritative — mismatch ⇒ discard (US-008-AC4) |
-| `source` | `simulated` \| `physical` | `simulated` ⇔ `deviceId` starts with `sim-`. Backend maps to evidence class `SIMULATED` / `HW-PHYSICAL` (`HW-REMOTE` is set by the registry, never by the device) (BR-018) |
+| `source` | `simulated` \| `physical` | `simulated` ⇔ `deviceId` starts with `sim-`. Backend maps to evidence class `SIMULATED` / `HW-PHYSICAL` (`HW-REMOTE` is assigned by the backend device registry and never sent by a device) (BR-018) |
 | `softwareVersion` | string | firmware/simulator version **plus presence-algorithm version** as `{sw}+{algo}@{ver}`, e.g. `0.1.0+presence@1.2.0` (E84), `sim-0.1.0+presence@sim` (≤ 32 chars; no schema change) |
 | `bootId` | UUID | new value on every boot/process start; announced in `status` |
 | `seq` | integer ≥ 1 | strictly increasing per `bootId`, shared counter across telemetry/status/ack |
@@ -73,61 +73,7 @@ Order of checks; any failure ⇒ reject (discard), structured log (no payload bo
 
 ## 5. JSON Schema (draft 2020-12)
 
-To be extracted unchanged to `docs/architecture/contracts/schemas/mqtt-telemetry-v1.schema.json` (follow-up task; this page is the source of truth until then).
-
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://spacepulse.local/contracts/mqtt-telemetry-v1.schema.json",
-  "title": "mqtt:telemetry@v1",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["schemaVersion","messageId","deviceId","roomId","source","softwareVersion","bootId","seq","deviceTime","timeSynced"],
-  "properties": {
-    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
-    "messageId": { "type": "string", "format": "uuid" },
-    "deviceId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,47}$" },
-    "roomId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
-    "source": { "enum": ["simulated", "physical"] },
-    "softwareVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
-    "bootId": { "type": "string", "format": "uuid" },
-    "seq": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-    "deviceTime": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "timeSynced": { "type": "boolean" },
-    "occupancy": {
-      "type": "object", "additionalProperties": false,
-      "required": ["state", "confidence"],
-      "properties": {
-        "state": { "enum": ["occupied", "vacant", "unknown"] },
-        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
-      }
-    },
-    "sound": {
-      "type": "object", "additionalProperties": false,
-      "required": ["levelDbA", "windowSec", "calibrated"],
-      "properties": {
-        "levelDbA": { "type": "number", "minimum": 20, "maximum": 130 },
-        "windowSec": { "type": "integer", "minimum": 10, "maximum": 300 },
-        "calibrated": { "type": "boolean" }
-      }
-    },
-    "item": {
-      "type": "object", "additionalProperties": false,
-      "required": ["potentialItemLeft", "confidence"],
-      "properties": {
-        "potentialItemLeft": { "type": "boolean" },
-        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
-      }
-    }
-  },
-  "anyOf": [ { "required": ["occupancy"] }, { "required": ["sound"] }, { "required": ["item"] } ],
-  "allOf": [
-    { "if": { "properties": { "source": { "const": "simulated" } } },
-      "then": { "properties": { "deviceId": { "pattern": "^sim-" } } },
-      "else": { "properties": { "deviceId": { "not": { "pattern": "^sim-" } } } } }
-  ]
-}
-```
+Machine-readable source of truth: [`schemas/mqtt-telemetry-v1.schema.json`](schemas/mqtt-telemetry-v1.schema.json) (draft 2020-12). If this page and the schema file ever disagree, the schema file wins. Shared valid/invalid fixtures: [`fixtures/`](fixtures/) (`mqtt-telemetry-v1-*`, index in [`fixtures/README.md`](fixtures/README.md)). Schema and fixtures are validated by `scripts/validate_mqtt_contracts.py` (`py scripts/validate_mqtt_contracts.py`).
 
 Consumers must enable `format` assertion for `uuid`/`date-time` (or check equivalently in code). Producers never send fields outside this schema (`additionalProperties: false`); a new optional field is a **minor** version (`1.1`) and requires updating this schema first.
 
@@ -168,3 +114,4 @@ Invalid fixtures (must be rejected with the given reason):
 | 2026-11-27 | 1.0.0 | Initial proposal (INIT-T06). |
 | 2026-11-27 | 1.0.1 | F-01: identity binding via broker ACL + ACL smoke test; backend checks topic = payload `deviceId`, registration, room (INIT-T06-c1). |
 | 2026-11-27 | 1.0.2 | Removed `occupancy.peopleBand` (BR-017 v2: Occupied/Vacant only, no people count); `softwareVersion` carries presence-algorithm version (INIT-T06-c2). Still Proposed ⇒ patch. |
+| 2026-11-27 | 1.0.3 | 2026-11-27 — schemas extracted to schemas/, no semantic change (ITER-00-T01c). Status Accepted (architect approval 2026-11-27, ITER-00). |

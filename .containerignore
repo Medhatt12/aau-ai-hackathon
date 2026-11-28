@@ -1,0 +1,32 @@
+# Build context for deploy/*.Containerfile is the repository root (the backend links
+# contract schemas from docs/architecture/contracts/schemas). Allow-list only what
+# the images need; everything else (secrets, .git, docs, caches) never reaches the builder.
+*
+!src/backend
+!src/frontend
+!src/simulator
+!docs/architecture/contracts/schemas
+!deploy/nginx
+
+# Local build output, dependencies and caches inside the allowed trees.
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.angular
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.egg-info
+**/TestResults
+**/coverage
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/.vscode
+**/.vs
+
+# Never send local secrets to the builder.
+**/.env
+**/.env.*

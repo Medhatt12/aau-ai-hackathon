@@ -1,0 +1,72 @@
+# SpacePulse SPA + reverse proxy (nginx-unprivileged, listens on 8080 as uid 101).
+# Rendered at container start by the image entrypoint (envsubst of defined env vars only):
+#   ${NGINX_LOCAL_RESOLVERS} <- /etc/resolv.conf (Podman aardvark-dns), enabled by
+#   NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1. Re-resolving `backend` keeps the proxy working
+#   after the backend container is recreated (new IP).
+# Other $variables below are nginx runtime variables and are left untouched.
+
+# WebSocket upgrade for SignalR; for plain requests the Connection header is
+# cleared (empty value => header not sent), enabling upstream keep-alive.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 1m;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    set $spacepulse_backend http://backend:8080;
+
+    # Security headers (also applied to proxied responses). Keep CSP minimal so the
+    # Angular app works; no location below defines add_header (would drop these).
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+
+    # Common proxy settings. IMPORTANT: nginx inherits proxy_set_header only when a
+    # location defines none itself, so ALL of them live here (none per location).
+    # - Host (incl. port) and the browser Origin are passed unchanged (the backend
+    #   compares Origin with SpacePulse:Security:AllowedOrigin);
+    # - X-Forwarded-For is OVERWRITTEN with the TCP peer address, never appended, so a
+    #   client cannot spoof its IP for the login rate limiter (SEC-02 / CR-09). The
+    #   backend trusts it only from KnownProxyNetworks (compose subnet 10.89.10.0/24).
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+
+    # REST API (proxy_pass with a variable and no URI => original request URI is passed).
+    location /api/ {
+        proxy_pass $spacepulse_backend;
+    }
+
+    # SignalR (WebSocket upgrade + long polling fallback).
+    location /hubs/ {
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        proxy_buffering off;
+        proxy_pass $spacepulse_backend;
+    }
+
+    # Exactly the two public health endpoints (nothing else under /health).
+    location = /health/live {
+        proxy_pass $spacepulse_backend;
+    }
+    location = /health/ready {
+        proxy_pass $spacepulse_backend;
+    }
+
+    # Angular SPA: static files, deep links fall back to index.html.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

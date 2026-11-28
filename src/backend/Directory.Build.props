@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <!-- SEC-REQ-23: lock files are committed; CI can restore with locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Repository root (contains docs/architecture/contracts — single source for schemas/fixtures). -->
+    <SpacePulseRepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</SpacePulseRepoRoot>
+    <SpacePulseContractsDir>$([MSBuild]::NormalizeDirectory('$(SpacePulseRepoRoot)', 'docs', 'architecture', 'contracts'))</SpacePulseContractsDir>
+  </PropertyGroup>
+</Project>

@@ -43,7 +43,7 @@ flowchart LR
 | B4 | Broker → backend | Malformed/oversized/replayed messages | Publisher identity enforced by broker ACL (`%u`) only — backend cannot see the publisher username (F-01); adapter checks schema, size limit, topic deviceId == payload deviceId, deviceId registered, payload roomId == registered room, source class; `bootId`/`seq` ordering, backend receipt time authoritative |
 | — | Backend → device commands | Unsafe actuation | Commands only `Comfort`/`Eco` indicator values; no mains/safety targets (BR-025) |
 
-Not in scope: internet exposure. The stack runs on a demo machine/LAN only. nginx serves HTTP on localhost; HTTPS optional for LAN demo (then `Secure` cookie).
+Not in scope: internet exposure. The stack runs on a demo machine/LAN only. nginx serves HTTP on localhost; HTTPS optional for LAN demo. The auth cookie is always `Secure` (`__Host-` prefix; accepted by browsers on `http://localhost`) — see [ADR-0007 revision note](decisions/ADR-0007-demo-authentication.md#revision-note--2026-11-27-iter-00-a1-clarification-decision-unchanged). nginx additionally exposes anonymous `/health/live` and `/health/ready` (live: plain text; ready: JSON with only check names + `Healthy`/`Unhealthy`, no internals).
 
 ## 2. Authentication and authorization
 

@@ -51,7 +51,7 @@ Never default to Free while loading, on error, or after disconnect. Availability
 - Never announce telemetry ticks or freshness counters.
 
 ## 6. Provenance labelling
-- Evidence badge on every room tile/card, device row, KPI and chart: `SIMULATED` / `HW-PHYSICAL` / "Source unknown" (BR-018, US-009-AC6). Global pill whenever any visible data is simulated. Board mode never hides it.
+- Evidence badge on every room tile/card, device row, KPI and chart: `SIMULATED` / `HW-REMOTE` / `HW-PHYSICAL` / "Source unknown" (BR-018, US-009-AC6). No physical kit exists, so expect `HW-REMOTE` (Infineon Live Lab) at best; never relabel remote as physical. Global pill whenever any visible data is simulated. Board mode never hides it.
 - Estimated: "≈" prefix + "Estimated" label + info button (method, baseline, assumptions); meaningful rounding.
 - Demo settings visible where they change behaviour, e.g. "Grace 1 min (demo setting)" (US-011-AC7).
 

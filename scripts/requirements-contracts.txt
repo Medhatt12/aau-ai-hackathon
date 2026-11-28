@@ -1,0 +1,3 @@
+# Dependencies for scripts/validate_mqtt_contracts.py (MQTT contract schema/fixture check).
+# Install: py -m pip install --user -r scripts/requirements-contracts.txt
+jsonschema==4.26.0

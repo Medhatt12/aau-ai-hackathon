@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-11-27, human, DEC-010) |
 | Date | 2026-11-27 |
 | Deciders | architect, angular-developer |
 | Related | RISK-002, [technology-baseline.md](../../engineering/technology-baseline.md), ADR-0005 |

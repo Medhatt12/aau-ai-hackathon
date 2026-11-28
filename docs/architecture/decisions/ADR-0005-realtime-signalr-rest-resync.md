@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-11-27, human, DEC-010) |
 | Date | 2026-11-27 |
 | Deciders | architect, agreed with dotnet-developer + angular-developer |
 | Related | US-009, M-06, [signalr-room-status-v1](../contracts/signalr-room-status-v1.md), [rest-api-v1](../contracts/rest-api-v1.md) |

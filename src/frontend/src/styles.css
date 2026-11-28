@@ -1,0 +1,132 @@
+@import 'tailwindcss';
+@import './styles/tokens.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic token → Tailwind theme mapping (design-system.md §9). Default palette disabled. */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--sp-color-bg);
+  --color-surface: var(--sp-color-surface);
+  --color-surface-raised: var(--sp-color-surface-raised);
+  --color-surface-muted: var(--sp-color-surface-muted);
+  --color-text: var(--sp-color-text);
+  --color-text-muted: var(--sp-color-text-muted);
+  --color-border: var(--sp-color-border);
+  --color-border-strong: var(--sp-color-border-strong);
+  --color-primary: var(--sp-color-primary);
+  --color-primary-hover: var(--sp-color-primary-hover);
+  --color-on-primary: var(--sp-color-on-primary);
+  --color-focus-ring: var(--sp-color-focus-ring);
+  --color-danger: var(--sp-color-danger);
+  --color-on-danger: var(--sp-color-on-danger);
+  --color-warning: var(--sp-color-warning);
+  --color-success: var(--sp-color-success);
+  --color-info: var(--sp-color-info);
+  --color-status-free: var(--sp-color-status-free);
+  --color-status-free-subtle: var(--sp-color-status-free-subtle);
+  --color-status-occupied: var(--sp-color-status-occupied);
+  --color-status-occupied-subtle: var(--sp-color-status-occupied-subtle);
+  --color-status-reserved: var(--sp-color-status-reserved);
+  --color-status-reserved-subtle: var(--sp-color-status-reserved-subtle);
+  --color-status-ghost: var(--sp-color-status-ghost);
+  --color-status-ghost-subtle: var(--sp-color-status-ghost-subtle);
+  --color-status-unknown: var(--sp-color-status-unknown);
+  --color-status-unknown-subtle: var(--sp-color-status-unknown-subtle);
+  --color-sim: var(--sp-color-sim);
+  --color-on-sim: var(--sp-color-on-sim);
+
+  --font-sans: Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --text-display: 3.5rem;
+  --text-display--line-height: 3.75rem;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+
+  --shadow-sm: var(--sp-shadow-sm);
+  --shadow-md: var(--sp-shadow-md);
+  --shadow-lg: var(--sp-shadow-lg);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+
+  --breakpoint-3xl: 120rem;
+}
+
+@layer base {
+  html {
+    /* sticky header (≤ 2 rows) + connection banner must never cover focused elements (WCAG 2.4.11).
+       --sp-sticky-offset is the measured sticky height, set by AppShell; 9rem is the fallback. */
+    scroll-padding-top: calc(var(--sp-sticky-offset, 9rem) + 0.5rem);
+  }
+
+  body {
+    @apply bg-bg font-sans text-base text-text antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--sp-color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Programmatically focused headings / containers (tabindex=-1): no ring for pointer users. */
+  [tabindex='-1']:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+@layer components {
+  .sp-route-fade {
+    animation: sp-fade-in var(--sp-duration-slow) var(--ease-standard);
+  }
+
+  .sp-banner-in {
+    animation: sp-fade-in var(--sp-duration-base) var(--ease-standard);
+  }
+
+  .sp-skeleton {
+    @apply rounded-md bg-surface-muted;
+    animation: sp-pulse 1.5s ease-in-out 3;
+  }
+}
+
+@keyframes sp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Reduced motion: no transforms, opacity ≤ 120 ms, skeleton pulse off (spec "Motion"). */
+@media (prefers-reduced-motion: reduce) {
+  .sp-route-fade,
+  .sp-banner-in {
+    animation-duration: var(--sp-duration-fast);
+  }
+
+  .sp-skeleton {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

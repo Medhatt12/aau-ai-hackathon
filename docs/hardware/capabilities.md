@@ -27,6 +27,17 @@
 | `Get-Command make -ErrorAction SilentlyContinue` | *(no output)* | no `make` on PATH |
 | `Get-PnpDevice -PresentOnly \| Where FriendlyName -match 'KitProg\|Infineon\|Cypress'` | *(no output)* | no kit / KitProg probe connected |
 
+## Access path (DEC-013, 2026-11-27)
+
+The team has **no E84 kit**. The only access path for **every row C1–C9** is the **Infineon Live Lab** ("PSOC™ Edge E84 Evaluation", TenXer Labs; best achievable class **`HW-REMOTE`**). `HW-PHYSICAL` is not achievable this release. Statuses stay `UNVERIFIED` until observed in a Live Lab session. Per-row feasibility over Live Lab:
+
+| Row | Live Lab feasibility (UNKNOWN until session, see [hardware-strategy §2](hardware-strategy.md)) |
+|---|---|
+| C1 radar presence | Level A: vendor example via video/log (L3/L4); Level B: our firmware (L6) |
+| C5/C6/C7 Wi-Fi, MQTT, SNTP, heartbeat | requires custom firmware upload (L6) + network egress to an internet-reachable broker (L7) + security-engineer approval |
+| C2 mic, C4 LED/display | no controllable sound source / only via video; not planned |
+| C3, C8, C9 | out of scope (unchanged) |
+
 ## Capabilities per SpacePulse use case
 
 Status vocabulary: `VERIFIED` (ran on this kit, evidence linked) · `UNVERIFIED` (per vendor documentation, to be confirmed at the hardware spike) · `NOT_SUPPORTED` (evidence only). Code-example names are **candidates from memory, not confirmed** — search the official list before use: https://github.com/Infineon?q=mtb-example-psoc-edge and ModusToolbox Project Creator.
@@ -60,3 +71,4 @@ Status vocabulary: `VERIFIED` (ran on this kit, evidence linked) · `UNVERIFIED`
 | Date | Change |
 |---|---|
 | 2026-11-27 | Initial log (INIT-T04, offline). All rows `UNVERIFIED`; no hardware, no toolchain on this machine. |
+| 2026-11-27 | DEC-013: no kits; access path = Infineon Live Lab (`HW-REMOTE`) for all rows. Statuses unchanged (`UNVERIFIED`). "Hardware spike" in table text now means a Live Lab session. |

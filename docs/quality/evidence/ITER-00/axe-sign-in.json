@@ -1,0 +1,12 @@
+{
+  "page": "sign-in",
+  "url": "/sign-in",
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+    "wcag22aa"
+  ],
+  "violations": []
+}

@@ -16,19 +16,19 @@
 
 ## Global simulation indicator
 - Header pill "SIMULATION ACTIVE" (SimulatedBadge global) whenever any data in view is simulated; button opens popover: "Some sensor data is produced by the SpacePulse device simulator, not physical hardware. Simulated rooms are marked SIMULATED." + link "See devices" (FacilityManager).
-- Never hidden; included in board mode and screenshots. No pill only when all visible sources are `HW-PHYSICAL`.
+- Never hidden; included in board mode and screenshots. No pill only when no visible source is `SIMULATED` (`HW-REMOTE`/`HW-PHYSICAL` rows still carry their own badges).
 
 ## Devices wireframe (desktop)
 ```
 Devices                                                  (h1)
-Summary: 5 online · 1 offline · 6 SIMULATED · 0 HW-PHYSICAL
+Summary: 5 online · 1 offline · 5 SIMULATED · 1 HW-REMOTE · 0 HW-PHYSICAL
 Filters: [Evidence: All ▾] [Connection: All ▾] [Search room/device]
 ┌──────────────┬────────┬────────────────┬─────────────┬────────────┬────────────┐
 │ Device       │ Room   │ Evidence       │ Connection  │ Last seen  │ Health     │
 ├──────────────┼────────┼────────────────┼─────────────┼────────────┼────────────┤
 │ sim-vega     │ Vega   │ [SIMULATED]    │ (●) Online  │ 4 s ago    │ (✓) OK     │
 │ sim-orion    │ Orion  │ [SIMULATED]    │ (⊘) Offline │ 10:02      │ (?) Unknown│
-│ psoc-e84-01  │ Lyra   │ HW-PHYSICAL    │ (●) Online  │ 2 s ago    │ (✓) OK     │
+│ e84-livelab  │ Lyra   │ HW-REMOTE      │ (●) Online  │ 2 s ago    │ (✓) OK     │
 │ —            │ Atlas  │ Source unknown │ (?) No sensor│ never     │ (?) Unknown│
 └──────────────┴────────┴────────────────┴─────────────┴────────────┴────────────┘
 ```

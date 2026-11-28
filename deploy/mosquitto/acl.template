@@ -1,0 +1,26 @@
+# SpacePulse Mosquitto ACL (template - contains no secrets).
+# Copied by generate-credentials.sh into the container-private generated dir at startup.
+# Topic layout per docs/architecture/contracts (mqtt:*@v1): spacepulse/v1/{orgId}/devices/{deviceId}/{telemetry|status|cmd|ack}
+# MVP orgId = aau. SEC-REQ-13, ADR-0006, device-communication-and-simulation.md §6.
+#
+# No lines before the first "user"/"pattern" => anonymous clients get nothing
+# (and allow_anonymous is false anyway). Users without a grant cannot read $SYS.
+
+# --- Devices (username = deviceId, applies via %u) --------------------------
+# A device may publish only its own telemetry/status/ack and read only its own cmd.
+pattern write spacepulse/v1/aau/devices/%u/telemetry
+pattern write spacepulse/v1/aau/devices/%u/status
+pattern write spacepulse/v1/aau/devices/%u/ack
+pattern read spacepulse/v1/aau/devices/%u/cmd
+
+# --- Backend (local profile: single-level + wildcard per message type) ------
+# Production profile: generate explicit per-device lines from the registry.
+user spacepulse-backend
+topic read spacepulse/v1/aau/devices/+/telemetry
+topic read spacepulse/v1/aau/devices/+/status
+topic read spacepulse/v1/aau/devices/+/ack
+topic write spacepulse/v1/aau/devices/+/cmd
+
+# --- Health probe user: $SYS uptime read only --------------------------------
+user spacepulse-health
+topic read $SYS/broker/uptime

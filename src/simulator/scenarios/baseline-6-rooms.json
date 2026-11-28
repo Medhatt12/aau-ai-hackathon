@@ -1,0 +1,13 @@
+{
+  "scenario": "baseline-6-rooms",
+  "orgId": "aau",
+  "softwareVersion": "sim-0.1.0+presence@sim",
+  "devices": [
+    { "deviceId": "sim-orion-01", "roomId": "orion", "capabilities": ["occupancy", "sound", "item", "indicator"], "occupiedProbability": 0.5 },
+    { "deviceId": "sim-vega-01", "roomId": "vega", "capabilities": ["occupancy", "sound", "item", "indicator"], "occupiedProbability": 0.3 },
+    { "deviceId": "sim-lyra-01", "roomId": "lyra", "capabilities": ["occupancy", "sound", "item", "indicator"], "occupiedProbability": 0.6 },
+    { "deviceId": "sim-nova-01", "roomId": "nova", "capabilities": ["occupancy", "sound", "item", "indicator"], "occupiedProbability": 0.2 },
+    { "deviceId": "sim-polaris-01", "roomId": "polaris", "capabilities": ["occupancy", "sound", "item", "indicator"], "occupiedProbability": 0.4 },
+    { "deviceId": "sim-cygnus-01", "roomId": "cygnus", "capabilities": ["occupancy", "sound", "item", "indicator"], "occupiedProbability": 0.5 }
+  ]
+}

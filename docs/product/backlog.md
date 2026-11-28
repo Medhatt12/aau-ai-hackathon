@@ -5,18 +5,18 @@
 | Owner | product-owner (only writer) |
 | Status | DRAFT — awaiting human approval (INIT-T01) |
 | Version | 1 (2026-11-27) |
-| Assumed capacity | **80 developer-hours** band (proposed DEC-005); cut lines for 40 / 80 / 140 h below |
+| Assumed capacity | **~80 developer-hours** (DEC-001, accepted); committed ITER-00…ITER-02 + hardening, ITER-03 stretch; see cut lines below |
 
 Related: [vision.md](vision.md) · [business-rules.md](business-rules.md) · [mvp-scope.md](mvp-scope.md) · [roadmap.md](roadmap.md) · [success-metrics.md](success-metrics.md)
 
 ## Estimation and scoring conventions
 - **Estimate (h)** = developer-hours per story **including** implementation, automated tests, review fixes and integration. A **25 % buffer** is added on top, per cut line (not inside story estimates).
 - A cut line fits a band when `Σ estimates × 1.25 ≤ band (±5 %)`.
-- **Evidence class** (hardware-related stories): `HW-PHYSICAL` target with `SIMULATED` fallback, or `SIMULATED` only; `N/A` = no hardware involvement. Hardware capabilities are **UNVERIFIED** until the embedded-engineer reports otherwise (INIT-T04).
+- **Evidence class** (hardware-related stories): the team has **no E84 kits** (DEC-013), so `HW-PHYSICAL` is not achievable. Hardware stories are "`HW-REMOTE` target (Infineon Live Lab, best effort); fallback `SIMULATED`". `N/A` = no hardware involvement.
 - **WSJF-lite** = (Business value + Time criticality + Risk reduction) ÷ Effort, scale 1/2/3/5/8. Effort points from feature hours: ≤ 3 h = 1, 4–6 h = 2, 7–10 h = 3, 11–16 h = 5, > 16 h = 8.
 - **Ordering:** MoSCoW, then WSJF-lite (of the parent feature), then tie-breakers: unblocks more items → retires higher risk → verifiable with available evidence (SIMULATED before awaiting hardware) → lower effort → lower ID.
 - **Tier:** T0 walking skeleton (never cut), T1 core value, T2 differentiators, T3 polish.
-- All statuses are `NOT_STARTED`.
+- Statuses are `NOT_STARTED` unless stated otherwise in the story table (ITER-00 stories: READY since 2026-11-27).
 
 ## Epics
 | ID | Epic (outcome) | Problem | Features |
@@ -38,7 +38,7 @@ Related: [vision.md](vision.md) · [business-rules.md](business-rules.md) · [mv
 | 2 | FEAT-002 | Room booking | EPIC-002 | MUST | 8 | 8 | 3 | 12 → 5 | 3.8 | [spec](features/FEAT-002-room-booking.md) | FEAT-001 |
 | 3 | FEAT-003 | Live occupancy & room status board | EPIC-003 | MUST | 8 | 5 | 8 | 13 → 5 | 4.2 | [spec](features/FEAT-003-live-occupancy.md) | FEAT-001; MQTT telemetry contract (INIT-T06) |
 | 4 | FEAT-004 | Check-in, ghost-booking detection & release | EPIC-004 | MUST | 8 | 5 | 5 | 11 → 5 | 3.6 | [spec](features/FEAT-004-ghost-booking-auto-release.md) | FEAT-002, FEAT-003 |
-| 5 | FEAT-005 | Physical presence sensing on PSoC Edge E84 | EPIC-003 | SHOULD (conditional on hardware) | 8 | 3 | 8 | 10 → 3 | 6.3 | backlog only (refine before use) | FEAT-003; INIT-T04 capability spike; DEC-002 |
+| 5 | FEAT-005 | Remote E84 radar presence (Infineon Live Lab) | EPIC-003 | SHOULD (stretch, best effort) | 8 | 3 | 8 | 10 → 3 | 6.3 | backlog only (refine before use) | FEAT-003; Live Lab slot + spike; DEC-002, DEC-013 |
 | 6 | FEAT-007 | Eco/Comfort room mode | EPIC-006 | SHOULD (US-020) | 5 | 2 | 3 | 11 → 5 | 2.0 | backlog only | FEAT-003, FEAT-002 |
 | 7 | FEAT-006 | EcoPoints & booking reliability | EPIC-005 | SHOULD (US-016/017/019) | 5 | 2 | 2 | 11 → 5 | 1.8 | backlog only | FEAT-004 |
 | 8 | FEAT-012 | Demo control (one-click scenario & reset) | EPIC-009 | COULD | 2 | 2 | 1 | 3 → 1 | 5.0 | backlog only | FEAT-003 |
@@ -53,51 +53,71 @@ Note: FEAT-001 and FEAT-005 tie at 6.3; FEAT-001 is ranked first (MUST, unblocks
 ## Stories (ordered)
 | Rank | ID | Story | Feature | MoSCoW | Tier | Est. h | Depends on | Evidence class | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | US-001 | Executable walking skeleton (technical enabler) | FEAT-001 | MUST | T0 | 7 | — | SIMULATED (heartbeat) | NOT_STARTED |
-| 2 | US-002 | Demo sign-in with seeded users and roles | FEAT-001 | MUST | T0 | 2 | US-001 | N/A | NOT_STARTED |
-| 3 | US-007 | Device simulator with scripted scenarios (technical enabler, demo-visible) | FEAT-003 | MUST | T0 | 3 | US-001; `mqtt:telemetry` contract | SIMULATED | NOT_STARTED |
+| 1 | US-001 | Executable walking skeleton (technical enabler) | FEAT-001 | MUST | T0 | 7 | — | SIMULATED (heartbeat) | BLOCKED (Gate G 2026-11-28: AC4 CI never run; `.env.example` missing — see FEAT-001 acceptance record) |
+| 2 | US-002 | Demo sign-in with seeded users and roles | FEAT-001 | MUST | T0 | 2 | US-001 | N/A | ACCEPTED by PO (Gate G 2026-11-28) — critical: human sign-off pending |
+| 3 | US-007 | Device simulator with scripted scenarios (technical enabler, demo-visible) | FEAT-003 | MUST | T0 | 3 | US-001; `mqtt:telemetry` contract | SIMULATED | AC1–AC2 ACCEPTED (Gate G 2026-11-28, SIMULATED); AC3–AC4 NOT_STARTED (ITER-02) |
 | 4 | US-003 | Find available rooms for a time slot | FEAT-002 | MUST | T1 | 3 | US-002 | N/A | NOT_STARTED |
 | 5 | US-004 | Book a room | FEAT-002 | MUST | T1 | 4 | US-003 | N/A | NOT_STARTED |
 | 6 | US-005 | Prevent conflicting bookings (incl. concurrent) | FEAT-002 | MUST | T1 | 2 | US-004 | N/A | NOT_STARTED |
-| 7 | US-008 | Room occupancy state with explicit Unknown | FEAT-003 | MUST | T1 | 4 | US-007 | SIMULATED (HW-PHYSICAL via US-015) | NOT_STARTED |
-| 8 | US-009 | Live room status board | FEAT-003 | MUST | T1 | 4 | US-008, US-003 | SIMULATED (HW-PHYSICAL via US-015) | NOT_STARTED |
-| 9 | US-011 | Detect verified ghost bookings and auto-release | FEAT-004 | MUST | T1 | 4 | US-004, US-008 | SIMULATED (HW-PHYSICAL via US-015) | NOT_STARTED |
+| 7 | US-008 | Room occupancy state with explicit Unknown | FEAT-003 | MUST | T1 | 4 | US-007 | SIMULATED | NOT_STARTED |
+| 8 | US-009 | Live room status board | FEAT-003 | MUST | T1 | 4 | US-008, US-003 | SIMULATED (shows HW-REMOTE badge if US-015) | NOT_STARTED |
+| 9 | US-011 | Detect verified ghost bookings and auto-release | FEAT-004 | MUST | T1 | 4 | US-004, US-008 | SIMULATED | NOT_STARTED |
 | 10 | US-012 | Manual check-in | FEAT-004 | MUST | T1 | 3 | US-004 | N/A | NOT_STARTED |
 | 11 | US-006 | View and cancel my bookings | FEAT-002 | MUST | T1 | 3 | US-004 | N/A | NOT_STARTED |
 | 12 | US-013 | Early release | FEAT-004 | MUST | T1 | 2 | US-006, US-011 | N/A | NOT_STARTED |
-| 13 | US-015 | E84 radar presence published as derived occupancy | FEAT-005 | SHOULD | T2 | 10 | US-008; INIT-T04; DEC-002 | HW-PHYSICAL target; fallback SIMULATED (US-007) | NOT_STARTED |
+| 13 | US-015 | Remote E84 radar presence verified via Infineon Live Lab | FEAT-005 | SHOULD (stretch) | T2 | 10 | US-008; Live Lab slot + spike; DEC-002, DEC-013 | HW-REMOTE target (Infineon Live Lab, best effort); fallback SIMULATED | NOT_STARTED |
 | 14 | US-020 | Automatic Eco/Comfort mode on a simulated indicator | FEAT-007 | SHOULD | T2 | 4 | US-008, US-004 | SIMULATED (indicator) | NOT_STARTED |
 | 15 | US-016 | Earn EcoPoints and see my balance | FEAT-006 | SHOULD | T2 | 3 | US-011, US-013 | N/A | NOT_STARTED |
 | 16 | US-017 | Penalty for verified ghost bookings | FEAT-006 | SHOULD | T2 | 3 | US-016; **ships only with US-019** | N/A (relies on US-011 evidence) | NOT_STARTED |
 | 17 | US-019 | Appeal a penalty | FEAT-006 | SHOULD | T2 | 3 | US-017 | N/A | NOT_STARTED |
 | 18 | US-030 | One-click demo scenario and demo reset | FEAT-012 | COULD | T3 | 3 | US-007, US-002 | SIMULATED | NOT_STARTED |
-| 19 | US-010 | Device health and last-seen view | FEAT-003 | COULD | T3 | 2 | US-008 | SIMULATED / HW-PHYSICAL | NOT_STARTED |
+| 19 | US-010 | Device health and last-seen view | FEAT-003 | COULD | T3 | 2 | US-008 | SIMULATED / HW-REMOTE | NOT_STARTED |
 | 20 | US-023 | Sustainability KPI dashboard (estimates) | FEAT-008 | COULD | T2 | 4 | US-020, US-011 | SIMULATED | NOT_STARTED |
 | 21 | US-014 | In-app notification on auto-release | FEAT-004 | COULD | T3 | 2 | US-011 | N/A | NOT_STARTED |
 | 22 | US-024 | Smart Room Match with explanation and direct booking | FEAT-009 | COULD | T2 | 6 | US-003, US-004 (US-025 optional) | N/A | NOT_STARTED |
 | 23 | US-025 | Live Quiet Zones (simulated noise level) | FEAT-010 | COULD | T2 | 4 | US-007 | SIMULATED | NOT_STARTED |
 | 24 | US-021 | Mode command acknowledgement and timeout | FEAT-007 | COULD | T3 | 3 | US-020 | SIMULATED | NOT_STARTED |
-| 25 | US-022 | Eco/Comfort shown on E84 low-voltage LED/display | FEAT-007 | COULD | T2 | 4 | US-020; INIT-T04 | HW-PHYSICAL target; fallback SIMULATED indicator | NOT_STARTED |
-| 26 | US-026 | E84 microphone noise level (on-device, derived) | FEAT-010 | COULD | T2 | 6 | US-025; INIT-T04 | HW-PHYSICAL target; fallback SIMULATED | NOT_STARTED |
+| 25 | US-022 | Eco/Comfort shown on remote Live Lab E84 LED/display | FEAT-007 | COULD | T2 | 4 | US-020; Live Lab slot | HW-REMOTE target (Infineon Live Lab, best effort); fallback SIMULATED indicator | NOT_STARTED |
+| 26 | US-026 | Remote Live Lab E84 microphone noise level (on-device, derived) | FEAT-010 | COULD | T2 | 6 | US-025; Live Lab slot | HW-REMOTE target (Infineon Live Lab, best effort); fallback SIMULATED | NOT_STARTED |
 | 27 | US-018 | EcoPoints history and reliability score | FEAT-006 | COULD | T3 | 2 | US-016 | N/A | NOT_STARTED |
 | 28 | US-027 | Potential forgotten-item alert to last booker (simulated detection) | FEAT-011 | COULD | T3 | 5 | US-007, US-004 | SIMULATED | NOT_STARTED |
 | 29 | US-028 | Lost & Found resolution workflow | FEAT-011 | COULD | T3 | 3 | US-027 | N/A | NOT_STARTED |
-| — | US-029 | On-device forgotten-item detection model on E84 | FEAT-011 | WONT (this release) | — | 12 | US-027; INIT-T05 model feasibility | HW-PHYSICAL | NOT_STARTED |
+| — | US-029 | On-device forgotten-item detection model on E84 | FEAT-011 | WONT (this release) | — | 12 | US-027; INIT-T05 model feasibility | HW-REMOTE at best (no kits, DEC-013) | NOT_STARTED |
 | — | US-031 | Room administration (create/edit/deactivate rooms) | FEAT-013 | WONT (this release) | — | 4 | US-002 | N/A | NOT_STARTED |
 
 Total backlog: **124 h** (excl. buffer).
 
 ## Cut lines (capacity bands)
-| Band | Stories included (cumulative) | Σ est. | + 25 % buffer | Demo sentence |
+Story estimates are unchanged. Accepted plan (DEC-001): ~80 developer-hours; delivery hours ≈ 1.5–2× story hours per the orchestrator re-baseline. The former 40/80/140 h bands are replaced by the following lines.
+
+| Line | Stories included (cumulative) | Story h | Delivery h (orchestrator) | Demo sentence |
 |---|---|---|---|---|
-| **~40 h** (minimum viable demo) | US-001, US-002, US-007, US-003, US-004, US-005, US-008, US-009, US-011 | **33 h** | 8 h → **41 h** | "I book a room; nobody shows up (simulated sensor); the room is released automatically and shown free live; a conflicting booking is rejected." |
-| **~80 h** (recommended) | 40 h band + US-012, US-006, US-013, US-015, US-020, US-016, US-017, US-019 | **64 h** | 16 h → **80 h** | "…plus manual check-in, early release with EcoPoints, fair appealable penalties, Eco mode for empty rooms, and one room driven by a real E84 radar." |
-| **~140 h** (full showcase) | 80 h band + US-030, US-010, US-023, US-014, US-024, US-025, US-021, US-022, US-026, US-018, US-027, US-028 | **108 h** | 27 h → **135 h** | "…plus sustainability dashboard, Smart Room Match, Quiet Zones, Lost & Found alerts and a one-click demo." |
+| **Floor** (protect the demo) | US-001, US-002, US-007, US-003, US-004, US-005, US-008, US-009, US-011 | **33 h** | ≈ 60 h | "I book a room; nobody shows up (simulated sensor); the room is released automatically and shown free live; a conflicting booking is rejected." |
+| **Committed** (ITER-00…02 + hardening) | Floor + US-006, US-012, US-013 | **41 h** | 72 h + 8 h hardening = **80 h** (+ 6 h optional Live Lab spike) | "…plus cancel, manual check-in and early release." |
+| **Stretch** (ITER-03) | Committed + US-016, US-017, US-019, US-020, US-015 | **64 h** | ≈ 110–118 h | "…plus EcoPoints with fair appealable penalties, Eco mode for empty rooms and, if a Live Lab slot is available, a remote E84 reporting presence (`HW-REMOTE`)." |
+| **Showcase** (not planned) | Stretch + US-030, US-010, US-023, US-014, US-024, US-025, US-021, US-022, US-026, US-018, US-027, US-028 | **108 h** | not planned | "…plus sustainability dashboard, Smart Room Match, Quiet Zones, Lost & Found alerts and a one-click demo." |
 
 **Conditional swaps**
-- **Hardware unavailable or capability spike fails** (decision point: end of ITER-01, see [mvp-scope.md](mvp-scope.md)): in the 80 h band replace US-015 (10 h) with US-023 (4 h) + US-010 (2 h) + US-014 (2 h) + US-018 (2 h) = 10 h. In the 140 h band, US-022 and US-026 are dropped; the 10 h become buffer. Demo is then fully `SIMULATED` and labelled as such (DEC-002).
-- **Appeal (US-019) at risk:** US-017 is cut together with it (BR-020). Rewards (US-016) stay.
-- **Behind schedule at the 40 h checkpoint:** stop adding T2; finish T1 first.
+- **No Live Lab slot or spike fails** (DEC-013; decision point: before ITER-03, see [mvp-scope.md](mvp-scope.md)): replace US-015 (10 h) with US-023 (4 h) + US-010 (2 h) + US-014 (2 h) + US-018 (2 h). The demo is then fully `SIMULATED` and labelled as such (DEC-002). `HW-PHYSICAL` is never claimed (no kits).
+- **Committed line over budget:** cut US-006-AC5 (retention) first, then US-013.
+- **Appeal (US-019) at risk:** US-017 is cut together with it (BR-020, DEC-009). Rewards (US-016) stay.
+- **ITER-01 > 30 % over its delivery estimate:** fall back to the floor line; finish T1 before any T2.
+
+## ITER-00 carry-over into ITER-01
+From Gate G (2026-11-28, [FEAT-001 acceptance record](features/FEAT-001-foundation-demo-access.md#acceptance-record--iter-00-gate-g-2026-11-28)). Items 1–2 are **first in ITER-01** (they unblock US-001); the rest are carried by their owners and do not change story estimates.
+
+| # | Item | Source | Owner | Due | Product rule |
+|---|---|---|---|---|---|
+| 1 | CI first run on push — all jobs green incl. smoke; record run URL | US-001-AC4 (NOT_RUN) | human (push authorisation) → devops, QA | Start of ITER-01 | Closes US-001 BLOCKED |
+| 2 | Create and commit `.env.example` (placeholders only) | US-001-AC5 / OBS-02 | human (content supplied by agents) | Start of ITER-01 | Closes US-001 BLOCKED |
+| 3 | SEC-08 CSP header | SEC-FEAT-001-c2 (Low) | devops / frontend | End of ITER-01 | Must be closed before ITER-01 acceptance |
+| 4 | SEC-09 pin container images by digest | SEC-FEAT-001-c2 (Low) | devops | End of ITER-01 | Must be closed before ITER-01 acceptance |
+| 5 | SEC-10 nginx read-only root filesystem | SEC-FEAT-001-c2 (Low) | devops | End of ITER-01 | Must be closed before ITER-01 acceptance |
+| 6 | UX-08 (minor) | UXR-FEAT-001-c2 | frontend / ux-designer | ITER-01 | Fix with US-003 UI work |
+| 7 | CR-06(b) automated test for MQTT adapter state transitions | REV-FEAT-001 | backend | ITER-01 | Needed before US-008 relies on connection state |
+| 8 | UX-SH-11/18 live outage UI behaviour E2E | QA known limitation | QA | ITER-01 | Add to E2E suite |
+| 9 | DEF-001 (Low) start > 90 s on backend rebuild — document `-NoBuild` demo start or report build time separately | QA | devops | ITER-01 | Demo runbook must use the warm/no-build path |
+| 10 | OBS-05 sessions lost on backend container recreate (no persisted Data Protection keys) | QA / integration | backend / architect | Decide in ITER-01 | Accepted for demo; must not occur during a demo run — persist keys or document "sign in again after recreate" |
 
 ## Concise stories (not yet in a feature spec)
 These need refinement into a feature spec (DoR) before their iteration starts. Evidence class must be stated in every test.
@@ -111,12 +131,13 @@ These need refinement into a feature spec (DoR) before their iteration starts. E
 - US-014-AC2 — Given Ben, Then he receives no notification about Emma's booking.
 - US-014-AC3 — Given Emma's booking 10:00–11:00 is not checked in and grace is 10 min, When 10:05 passes (5 min before grace expiry; with a demo grace < 5 min: at booking start), Then an in-app warning "Orion: check in by 10:10 or the room will be released" with a Check-in action appears within 5 s (UXQ-01).
 
-**US-015 — E84 radar presence as derived occupancy** (FEAT-005). As Felix, I want a real room sensor to drive occupancy, so the system is proven on real hardware without cameras.
-- US-015-AC1 — Given an E84 kit assigned to room "Orion" with verified radar presence capability, When a person enters and stays ≥ 10 s, Then Orion shows `Occupied` with badge `HW-PHYSICAL` within 3 s p95 (M-07, ≥ 20 trials, evidence class `HW-PHYSICAL`).
-- US-015-AC2 — Given the person leaves, When no presence for the device's vacancy timeout (value from capability spike, ≤ 60 s), Then Orion shows `Vacant`.
-- US-015-AC3 — Given the kit is unplugged, Then Orion shows `Unknown` within 35 s (BR-016) and never `Vacant`.
-- US-015-AC4 — Given broker traffic is captured for 5 min, Then device payloads contain only contract fields (no raw radar frames, audio or images) (BR-030, BR-017).
-- Fallback: if capability is `NOT_SUPPORTED`/unavailable, the room stays on the simulator, labelled `SIMULATED`.
+**US-015 — Remote E84 radar presence verified via Infineon Live Lab** (FEAT-005). As the jury (and Felix), I want to see real Infineon radar hardware produce the same derived presence result SpacePulse consumes, so the concept is proven on real silicon without cameras — honestly labelled as remote.
+- US-015-AC1 — Given a booked Live Lab session with an E84 evaluation board running radar presence firmware, When presence in the lab's sensing area changes (visible on the Live Lab video), Then the derived state reaches SpacePulse and the separate room "Live Lab (remote)" shows `Occupied`/`Vacant` with badge `HW-REMOTE` within 3 s of backend receipt (≥ 10 trials; evidence class `HW-REMOTE`).
+- US-015-AC2 — Given the Live Lab board, Then it is never mapped to an on-site demo room and the UI states "Remote lab board — does not sense this building" (BR-018).
+- US-015-AC3 — Given the Live Lab session ends or the connection drops, Then "Live Lab (remote)" shows `Unknown` within 35 s (BR-016) and never `Vacant`.
+- US-015-AC4 — Given the board's output is captured for 5 min, Then it contains only contract fields (no raw radar frames, audio or images) (BR-030, BR-017).
+- US-015-AC5 — Given live forwarding from the Live Lab to SpacePulse is not possible but derived output was recorded in a session, When the recording is replayed via the simulator, Then it is labelled "SIMULATED (replay of HW-REMOTE recording, <date>)" and never `HW-REMOTE`.
+- Fallback: no slot or spike fails → all rooms stay on the simulator, labelled `SIMULATED` (swap rule).
 
 **US-016 — Earn EcoPoints and see my balance** (FEAT-006). As Emma, I want points for reliable behavior, so responsible use feels rewarding.
 - US-016-AC1 — Given Emma checks in at 09:58 for a 10:00 booking, Then +5 is recorded once with rule BR-019 and her balance updates within 2 s.
@@ -153,9 +174,9 @@ These need refinement into a feature spec (DoR) before their iteration starts. E
 - US-021-AC1 — Given an Eco command, When ack arrives within 5 s, Then mode shows "Eco (confirmed)".
 - US-021-AC2 — Given no ack, Then 2 retries are sent and after the last timeout mode shows "Unconfirmed" (BR-025).
 
-**US-022 — Eco/Comfort shown on E84 LED/display** (FEAT-007). As the jury, I want to see the room mode on the real board, so the closed loop is tangible.
-- US-022-AC1 — Given an E84 kit assigned to Orion, When Orion switches to Eco, Then the kit's LED/display shows Eco within 3 s and acknowledges (evidence `HW-PHYSICAL`).
-- US-022-AC2 — Given the kit, Then no mains-powered device is connected or switched (BR-025; visual inspection in demo checklist).
+**US-022 — Eco/Comfort shown on the remote Live Lab E84 display** (FEAT-007). As the jury, I want to see the room mode on real Infineon hardware, so the closed loop is tangible.
+- US-022-AC1 — Given a Live Lab session, When "Live Lab (remote)" switches to Eco, Then the remote board's LED/display shows Eco on the Live Lab video within 5 s and an acknowledgement is received (evidence `HW-REMOTE`).
+- US-022-AC2 — Given the board, Then it drives only its own on-board LED/display; no mains-powered device is involved (BR-025).
 
 **US-023 — Sustainability KPI dashboard (estimates)** (FEAT-008). As Sophie, I want estimated savings with their method, so I can defend the numbers.
 - US-023-AC1 — Given 6 rooms with 10 Eco hours in total and power delta 0.5 kW, Then the dashboard shows "Estimate: 5.0 kWh" with formula and assumptions visible (BR-026).
@@ -170,8 +191,8 @@ These need refinement into a feature spec (DoR) before their iteration starts. E
 - US-025-AC1 — Given simulated levels with a 5-min median of 38 dB(A) for Lyra, Then Lyra is listed as Quiet Zone with badge `SIMULATED` (BR-028).
 - US-025-AC2 — Given no noise data for 61 s, Then the class is `Unknown`, not Quiet.
 
-**US-026 — E84 microphone noise level** (FEAT-010). As Lukas, I want real noise levels, so Quiet Zones are trustworthy.
-- US-026-AC1 — Given an E84 kit, Then it transmits only a level value per ≥ 10 s and no audio samples (broker capture, BR-028/BR-030, evidence `HW-PHYSICAL`).
+**US-026 — Remote Live Lab E84 microphone noise level** (FEAT-010). As Lukas, I want real noise levels from Infineon hardware, so the Quiet Zone concept is credible.
+- US-026-AC1 — Given a Live Lab session, Then the board transmits only a level value per ≥ 10 s and no audio samples (output capture, BR-028/BR-030, evidence `HW-REMOTE`); the values describe the remote lab, shown only on "Live Lab (remote)".
 - US-026-AC2 — Given the microphone is not calibrated, Then the UI labels values "relative level".
 
 **US-027 — Potential forgotten-item alert (simulated detection)** (FEAT-011). As Emma, I want to be told privately if I may have left something, so I can retrieve it.
@@ -200,10 +221,13 @@ These need refinement into a feature spec (DoR) before their iteration starts. E
 | PS-3 | EPIC-006 | FEAT-007, FEAT-008 | US-020…US-023 | above | TBD |
 | PS-1 | EPIC-007 | FEAT-009, FEAT-010 | US-024…US-026 | above | TBD |
 | — | EPIC-008 | FEAT-011 | US-027…US-029 | above | TBD |
-| enabler | EPIC-001, EPIC-009 | FEAT-001, FEAT-012 | US-001, US-002, US-030 | spec / above | TBD |
+| enabler | EPIC-001, EPIC-009 | FEAT-001, FEAT-012 | US-001, US-002, US-030 | spec / above | QA-ITER-00 (US-001 AC4 NOT_RUN; US-002 VERIFIED) — Gate G 2026-11-28 |
 
 ## Changelog
 | Date | Change | IDs |
 |---|---|---|
 | 2026-11-27 | Backlog v1 created from product brief (INIT-T01). | EPIC-001…009, FEAT-001…013, US-001…031, BR-001…031 |
+| 2026-11-27 | INIT-c3: decisions accepted (DEC-001…004, 006…009; DEC-005 superseded). DEC-013 (no E84 kits): US-015/US-022/US-026 re-framed to `HW-REMOTE` via Infineon Live Lab (best effort), fallback SIMULATED; AC rewritten; swap rule updated. Cut lines aligned to committed ITER-00…02 + hardening, ITER-03 stretch; story estimates unchanged. | US-015, US-022, US-026, FEAT-005 |
 | 2026-11-27 | INIT-T01-c1 (before approval, specialist inputs): AC added US-001-AC6, US-004-AC9, US-006-AC5, US-011-AC9, US-014-AC3, US-017-AC5…AC7; US-011-AC2/AC5 reworded to backend receive time. No priority or estimate changes. | BR-005, BR-011, BR-012, BR-017, BR-020, BR-032 |
+| 2026-11-27 | ITER-00-PO1 Gate A: FEAT-001 v2 — US-001-AC2/AC3/AC6, US-002-AC1/AC4 made testable in ITER-00 (see FEAT-001 change log). US-001, US-002, US-007 (AC1–AC2) → READY. No priority or estimate changes. | US-001, US-002, US-007 |
+| 2026-11-28 | ITER-00 Gate G: US-002 ACCEPTED by PO (human sign-off pending, critical mode); US-007 AC1–AC2 ACCEPTED (SIMULATED); US-001 BLOCKED (AC4 CI never run; `.env.example` missing). ITER-00 carry-over section added. No AC, priority or estimate changes. | US-001, US-002, US-007, SEC-08/09/10, UX-08, CR-06b, DEF-001, OBS-05 |

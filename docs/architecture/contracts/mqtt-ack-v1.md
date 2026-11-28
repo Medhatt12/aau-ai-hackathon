@@ -9,7 +9,7 @@
 | Consumers | Backend `DeviceIntegration` adapter (command tracker) |
 | Linked | US-021, US-022; BR-025 |
 | Related | [`mqtt:command@v1`](mqtt-command-v1.md) (lifecycle §4), [`mqtt:telemetry@v1`](mqtt-telemetry-v1.md) (envelope §2, ingress rules §4) |
-| Version | 1.0.0 (2026-11-27) |
+| Version | 1.0.2 (2026-11-27) |
 
 ## 1. Topic and delivery
 
@@ -52,45 +52,7 @@ Envelope fields (`schemaVersion`, `messageId`, `deviceId`, `roomId`, `source`, `
 
 ## 4. JSON Schema (draft 2020-12)
 
-Extract to `schemas/mqtt-ack-v1.schema.json`.
-
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://spacepulse.local/contracts/mqtt-ack-v1.schema.json",
-  "title": "mqtt:ack@v1",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["schemaVersion","messageId","deviceId","roomId","source","softwareVersion","bootId","seq","deviceTime","timeSynced","commandId","attempt","result"],
-  "properties": {
-    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
-    "messageId": { "type": "string", "format": "uuid" },
-    "deviceId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,47}$" },
-    "roomId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
-    "source": { "enum": ["simulated", "physical"] },
-    "softwareVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
-    "bootId": { "type": "string", "format": "uuid" },
-    "seq": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-    "deviceTime": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "timeSynced": { "type": "boolean" },
-    "commandId": { "type": "string", "format": "uuid" },
-    "attempt": { "type": "integer", "minimum": 1, "maximum": 3 },
-    "result": { "enum": ["accepted", "completed", "rejected", "failed", "expired"] },
-    "reason": { "enum": ["invalid_command", "wrong_device", "unsupported_capability", "indicator_fault", "expired", "busy"] },
-    "indicatorMode": { "enum": ["eco", "comfort", "unknown"] },
-    "duplicate": { "type": "boolean" }
-  },
-  "allOf": [
-    { "if": { "properties": { "source": { "const": "simulated" } } },
-      "then": { "properties": { "deviceId": { "pattern": "^sim-" } } },
-      "else": { "properties": { "deviceId": { "not": { "pattern": "^sim-" } } } } },
-    { "if": { "properties": { "result": { "enum": ["rejected", "failed", "expired"] } } },
-      "then": { "required": ["reason"] } },
-    { "if": { "properties": { "result": { "enum": ["completed", "failed"] } } },
-      "then": { "required": ["indicatorMode"] } }
-  ]
-}
-```
+Machine-readable source of truth: [`schemas/mqtt-ack-v1.schema.json`](schemas/mqtt-ack-v1.schema.json) (draft 2020-12). If this page and the schema file ever disagree, the schema file wins. Shared valid/invalid fixtures: [`fixtures/`](fixtures/) (`mqtt-ack-v1-*`, index in [`fixtures/README.md`](fixtures/README.md)). Schema and fixtures are validated by `scripts/validate_mqtt_contracts.py` (`py scripts/validate_mqtt_contracts.py`).
 
 ## 5. Examples
 
@@ -122,3 +84,4 @@ Invalid fixtures:
 |---|---|---|
 | 2026-11-27 | 1.0.0 | Initial proposal (INIT-T06). |
 | 2026-11-27 | 1.0.1 | F-01: identity check is topic = payload `deviceId`; publisher binding by broker ACL (INIT-T06-c1). |
+| 2026-11-27 | 1.0.2 | 2026-11-27 — schemas extracted to schemas/, no semantic change (ITER-00-T01c). |

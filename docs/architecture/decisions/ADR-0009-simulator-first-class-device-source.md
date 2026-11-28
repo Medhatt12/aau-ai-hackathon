@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-11-27, human, DEC-010) |
 | Date | 2026-11-27 |
 | Deciders | architect, iot-engineer (human confirms DEC-002) |
 | Related | BR-018, BR-030, US-007, FEAT-005, ADR-0006 |
@@ -26,6 +26,7 @@ Hardware (E84 radar) is unverified; the hypothesis must be demonstrable without 
 ## Consequences
 - Positive: one ingestion path; honest labels end-to-end.
 - Negative: none significant; mapping agreed with mqtt:telemetry@v1 — payload `simulated`→`SIMULATED`, `physical`→`HW-PHYSICAL`; `HW-REMOTE` set by registry only.
+- Note (2026-11-27): no E84 kits are available; hardware may only be reachable via Infineon Live Lab. Such devices are registered with class `HW-REMOTE` — supported by this decision without redesign; the payload/registry consistency rule for remote devices is aligned in the mqtt contracts (iot-engineer).
 
 ## Verification
 Contract test: every simulator message validates against mqtt:telemetry@v1; UI/REST test: 100 % of rooms fed by simulator report `SIMULATED` (US-009-AC6); mismatch test: physical-registered device sending `simulated` is rejected.

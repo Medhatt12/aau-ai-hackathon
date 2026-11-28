@@ -38,7 +38,7 @@
 │ └────────────┘ └────────────┘ └────────────┘ └ ─ ─ ─ ─ ─ ─┘   │                      │
 └───────────────────────────────────────────────────────────────┴──────────────────────┘
 ```
-Each tile shows (US-009-AC1): name, capacity, headline status, **booking status now** (`Free` / `Booked` / `Checked-in`), **occupancy** (`Occupied` / `Vacant` / `Unknown`), evidence badge (`SIMULATED` / `HW-PHYSICAL`), last-updated time. Others' bookings: "Booked" only (US-009-AC7).
+Each tile shows (US-009-AC1): name, capacity, headline status, **booking status now** (`Free` / `Booked` / `Checked-in`), **occupancy** (`Occupied` / `Vacant` / `Unknown`), evidence badge (`SIMULATED` / `HW-REMOTE` / `HW-PHYSICAL`), last-updated time. Others' bookings: "Booked" only (US-009-AC7).
 
 Interactive `/live` (desktop): same plus floor filter, "List view" toggle, "Pause live updates", "Announce changes" toggle; tile → right drawer (StatusBadge, OccupancyIndicator + freshness, current/next booking window without names, evidence, device link for FacilityManager).
 

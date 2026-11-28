@@ -11,7 +11,7 @@ Rules are single, testable statements. Acceptance criteria reference rules by ID
 ## Organization, access and visibility
 | ID | Rule | Referenced by |
 |---|---|---|
-| BR-001 | The MVP serves exactly **one organization**. All users, rooms and devices belong to it. No tenant administration exists (proposed DEC-003). | US-002 |
+| BR-001 | The MVP serves exactly **one organization**. All users, rooms and devices belong to it. No tenant administration exists (DEC-003). | US-002 |
 | BR-002 | Roles: **Employee** (book, cancel, check in, release own bookings; see own EcoPoints) and **FacilityManager** (all Employee rights plus: cancel any booking with a reason, see all booking details, decide appeals, see device health, run demo scenarios). Every action is authorized on the backend. | US-002, US-006, US-012, US-013 |
 | BR-009 | Booking visibility: other Employees see only "Booked" and the time span; booker name and title are visible only to the booker and FacilityManagers. | US-009, US-003 |
 
@@ -31,8 +31,8 @@ Rules are single, testable statements. Acceptance criteria reference rules by ID
 |---|---|---|
 | BR-011 | **Check-in window:** from **10 min before start** until **start + grace period**. Grace period default **10 min**. For a booking created after its start time, the window starts at creation time and the grace expiry is creation time + grace period. A booking is checked in by (a) the booker's manual check-in inside the window, or (b) a room occupancy state `Occupied` **received by the backend** inside the window (presence check-in). All window, staleness and verification decisions use **backend receive time**, not device timestamps (v2, aligned with ADR-0006). A manual check-in always overrides sensor data. | US-011, US-012 |
 | BR-012 | **Ghost booking:** an active booking with no check-in at grace expiry. It is **Verified** only if, for that room, occupancy was known (not Unknown) for **≥ 80 %** of the check-in window, never `Occupied` in the window, `Vacant` at grace expiry, **and** no message in the window was flagged for clock skew (> 5 s), arrived late or out of order, and the device did not reboot (new boot ID) in the window. Otherwise it is **Unverified** (never penalized, not auto-released per BR-013). (v2, security F-05) | US-011, US-017 |
-| BR-013 | **Auto-release:** a Verified ghost booking is set to `Auto-Released` within **60 s** of grace expiry; its effective end becomes the release time and the room is bookable for the remaining time. An Unverified ghost booking is **not** released; it is flagged "Unconfirmed — sensor unknown" and stays active (proposed DEC-006). Auto-release is idempotent and survives backend restarts. | US-011 |
-| BR-014 | **Demo time compression:** grace period, check-in lead time, stale threshold and Eco timers are configurable per environment. Non-default values must be displayed in the UI (booking details / footer) and stated in the demo script (proposed DEC-008). | US-011 |
+| BR-013 | **Auto-release:** a Verified ghost booking is set to `Auto-Released` within **60 s** of grace expiry; its effective end becomes the release time and the room is bookable for the remaining time. An Unverified ghost booking is **not** released; it is flagged "Unconfirmed — sensor unknown" and stays active (DEC-006). Auto-release is idempotent and survives backend restarts. | US-011 |
+| BR-014 | **Demo time compression:** grace period, check-in lead time, stale threshold and Eco timers are configurable per environment. Non-default values must be displayed in the UI (booking details / footer) and stated in the demo script (DEC-008). | US-011 |
 | BR-015 | **Early release:** the booker (or a FacilityManager) may release a `CheckedIn` booking before its end. Effective end = release time; the room is immediately bookable. The release is **reward-eligible** if ≥ **15 min** of the booking remain and the booking was checked in for ≥ **10 min**. | US-013, US-016 |
 
 ## Sensor data
@@ -55,7 +55,7 @@ Rules are single, testable statements. Acceptance criteria reference rules by ID
 ## Energy and sustainability
 | ID | Rule | Referenced by |
 |---|---|---|
-| BR-024 | **Eco/Comfort:** a room goes to **Eco** when occupancy has been known `Vacant` for ≥ **10 min** and no active booking starts within **15 min**. It goes to **Comfort** immediately when `Occupied`, when a booking starts within 15 min (pre-conditioning), or when occupancy is `Unknown` (fail-safe, proposed DEC-007). Switches to Eco happen at most once per **5 min** per room. | US-020 |
+| BR-024 | **Eco/Comfort:** a room goes to **Eco** when occupancy has been known `Vacant` for ≥ **10 min** and no active booking starts within **15 min**. It goes to **Comfort** immediately when `Occupied`, when a booking starts within 15 min (pre-conditioning), or when occupancy is `Unknown` (fail-safe, DEC-007). Switches to Eco happen at most once per **5 min** per room. | US-020 |
 | BR-025 | **Actuation safety:** mode commands target only a simulated indicator or a low-voltage indicator (LED/display) on a development kit — never mains-powered equipment or building/safety systems. A commanded mode is shown as "pending" until acknowledged; timeout **5 s**, **2** retries, then "Unconfirmed". | US-020, US-021, US-022 |
 | BR-026 | **Estimated savings:** kWh_est = Σ rooms (Eco hours × room power delta kW). Default power delta 0.5 kW per room and emission factor are **configured assumptions** shown next to the figure. All savings are labelled "Estimate"; no accuracy claim. | US-023 |
 

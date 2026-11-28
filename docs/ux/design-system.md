@@ -4,9 +4,9 @@
 |---|---|
 | Owner | ux-designer |
 | Version | 1 (INIT-T03, 2026-11-27) |
-| Status | Draft — visual direction pending human confirmation |
+| Status | Draft — visual direction Accepted (DEC-011, 2026-11-27) |
 | Applies to | Angular (standalone, Signals) + Tailwind CSS |
-| Organization design system | Infineon Design System **not verified** (no MCP/tooling available). Repository tokens are the source of truth. |
+| Organization design system | None. No Infineon branding (not requested; reversible assumption). Repository tokens are the source of truth. |
 
 Rationale: [visual-direction.md](visual-direction.md) · Interaction rules: [interaction-patterns.md](interaction-patterns.md) · A11y: [accessibility.md](accessibility.md)
 
@@ -75,7 +75,8 @@ Rules: unknown never shares hue/icon/border with free; free requires fresh occup
 ### 3.3 Provenance
 | Token | Light | Dark | Usage |
 |---|---|---|---|
-| `sim` / `on-sim` | ink-900 fill / white | ink-50 fill / ink-900 | SimulatedBadge (solid ink chip — no status chip is solid ink) |
+| `sim` / `on-sim` | ink-900 fill / white | ink-50 fill / ink-900 | Evidence badge `SIMULATED` (solid ink chip — no status chip is solid ink) |
+| `text` + `border-strong` | ink-900 text, 2 px ink-500 border on surface | ink-50 text, ink-500 border | Evidence badges `HW-REMOTE` and `HW-PHYSICAL` (outlined ink chips; contrast per §4: 17.85 / 4.76 light, 17.06 / 3.75 dark) |
 | estimate | `text-muted` + "≈" + "Estimated" label | same | Estimated sustainability values |
 
 ## 4. Contrast results
@@ -218,7 +219,7 @@ Common contract: native elements; `:focus-visible` 2 px `focus-ring` + 2 px offs
 | **TimeSlotPicker** | Visual day view of slots; prev/next day; **always paired with BookingForm selects**; no drag | vertical (mobile) / horizontal (desktop) | slot: free (button), selected ("Selected", primary fill + check), booked ("Booked", `lock`, not focusable, no names — BR-009), yours ("Your booking"), past; loading; error | `surface-muted`, primary, `border-border-strong` | `fieldset`/`legend` "Available times on Tue 3 Dec"; slot buttons `aria-pressed`, names "10:00–10:15, free"; ≥ 44 px rows on mobile; click-start/click-end range (2.5.7) |
 | **LiveConnectionBanner** | Real-time channel health | connected (no banner; header "● Live · updated 5 s ago"), paused/reconnecting after 10 s (warning: "Live updates paused — reconnecting. Showing data from 14:02."), disconnected ("Live updates unavailable. Rooms without data for 30 s are shown as Unknown." + **Retry**), restored (success, auto-hide 5 s) | as variants | `bg-surface` + 4 px left border warning/danger/success | Paused/restored via global polite region; disconnected `role="alert"` once; never covers focus |
 | **FreshnessLabel** | `<time>` "Updated 12 s ago" → absolute after 1 h; stale: "Last data 14:02" + icon | normal, stale | — | `text-muted`, `tabular-nums` | Updates ≤ every 10 s, **not** in a live region |
-| **SimulatedBadge** | Evidence label wherever data appears (BR-018) | chip ("SIMULATED" + `flask-conical`), global header pill ("Simulation active — details"), evidence text ("SIMULATED" / "HW-PHYSICAL" / "Source unknown") | — | `bg-sim text-on-sim`, `rounded-full`, uppercase xs +0.04em, ≥ 24 px | "HW-PHYSICAL" only when backend reports it; missing → "Source unknown"; visible in board mode |
+| **SimulatedBadge** (evidence badge) | Evidence label wherever device data appears (BR-018) | `SIMULATED` (solid ink, `flask-conical`); `HW-REMOTE` (outlined ink, `radio-tower`, tooltip/info "Real hardware operated remotely (Infineon Live Lab)"); `HW-PHYSICAL` (outlined ink, `cpu`); `unknown` ("Source unknown", dashed outline); global header pill ("Simulation active — details") when any visible data is simulated | — | SIMULATED: `bg-sim text-on-sim`; HW-*: `text-text` + 2 px `border-border-strong`; `rounded-full`, uppercase xs +0.04em, ≥ 24 px | Label exactly as reported by backend; never upgrade (missing → "Source unknown", never HW-*); HW-REMOTE never shown as HW-PHYSICAL; visible in board mode; text is the content, icon `aria-hidden` |
 | **KpiTile** | Question-phrased label · value + unit (`tabular-nums`) · comparison · value class (Measured / Estimated ≈ / SIMULATED) · FreshnessLabel · info (method, baseline) | sm, board | loading, value, empty ("No data yet for this period"), partial ("Based on 5 of 6 rooms"), stale (keep contrast + "stale" label), unknown ("—", "Unknown — no sensor data", never 0), error (Retry) | `bg-surface`, `text-3xl/4xl` | Value+unit one text node; info is a button; no colour-only trend |
 | **EcoPointsChip** | Balance / delta (FEAT-006, later) | balance ("120 EcoPoints"), gain ("+15"), deduction ("−10" + reason link), pending/eligible ("Eligible for EcoPoints") | — | balance/gain `text-success`; deduction `text-text` + `minus-circle` (no alarm red) | Balance chip is a link "EcoPoints: 120. View history" |
 | **Toast / Alert** | Toast = transient personal/action feedback; Alert = inline persistent | success, info, warning, error; ≤ 1 action | Max 3 stacked; success/info auto-dismiss 8 s (pause on hover/focus); warning/error and ghost warnings persist until dismissed; everything also in notification list | `bg-surface-raised`, `shadow-md`, 4 px left border + icon | Announced via global polite region (errors: alert); focus not stolen; "Dismiss notification" button |
@@ -234,3 +235,4 @@ Request (need, feature, why existing doesn't fit) → ux-designer updates this f
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-11-27 | Initial tokens, status semantics, contrast, Tailwind v4 mapping, components (INIT-T03); copy aligned with FEAT-002..004 |
+| 1.1 | 2026-11-27 | Visual direction accepted (DEC-011); no Infineon branding; evidence badge variants SIMULATED / HW-REMOTE / HW-PHYSICAL / unknown (INIT-c3) |

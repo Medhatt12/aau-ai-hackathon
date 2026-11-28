@@ -9,7 +9,7 @@
 | Consumers | Python simulator (simulated indicator), PSoC Edge E84 firmware (LED/display only, US-022) |
 | Linked | US-020, US-021, US-022; BR-024, BR-025 |
 | Related | [`mqtt:ack@v1`](mqtt-ack-v1.md) (response), [`mqtt:status@v1`](mqtt-status-v1.md) (`indicatorMode`) |
-| Version | 1.0.0 (2026-11-27) |
+| Version | 1.0.1 (2026-11-27) |
 
 ## 1. Topic and delivery
 
@@ -68,33 +68,7 @@ The only command type in v1 is `setIndicatorMode`. Its effect is limited to a **
 
 ## 6. JSON Schema (draft 2020-12)
 
-Extract to `schemas/mqtt-command-v1.schema.json`.
-
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://spacepulse.local/contracts/mqtt-command-v1.schema.json",
-  "title": "mqtt:command@v1",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["schemaVersion","commandId","deviceId","type","params","issuedAt","expiresAt","attempt","trigger"],
-  "properties": {
-    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
-    "commandId": { "type": "string", "format": "uuid" },
-    "deviceId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,47}$" },
-    "type": { "const": "setIndicatorMode" },
-    "params": {
-      "type": "object", "additionalProperties": false,
-      "required": ["mode"],
-      "properties": { "mode": { "enum": ["eco", "comfort"] } }
-    },
-    "issuedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "expiresAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "attempt": { "type": "integer", "minimum": 1, "maximum": 3 },
-    "trigger": { "enum": ["rule", "resync", "manual"] }
-  }
-}
-```
+Machine-readable source of truth: [`schemas/mqtt-command-v1.schema.json`](schemas/mqtt-command-v1.schema.json) (draft 2020-12). If this page and the schema file ever disagree, the schema file wins. Shared valid/invalid fixtures: [`fixtures/`](fixtures/) (`mqtt-command-v1-*`, index in [`fixtures/README.md`](fixtures/README.md)). Schema and fixtures are validated by `scripts/validate_mqtt_contracts.py` (`py scripts/validate_mqtt_contracts.py`).
 
 `expiresAt > issuedAt` cannot be expressed in JSON Schema; producers assert it in tests and devices treat `expiresAt ≤ issuedAt` as `rejected`.
 
@@ -123,3 +97,4 @@ Invalid fixtures:
 | Date | Version | Change |
 |---|---|---|
 | 2026-11-27 | 1.0.0 | Initial proposal (INIT-T06). |
+| 2026-11-27 | 1.0.1 | 2026-11-27 — schemas extracted to schemas/, no semantic change (ITER-00-T01c). |

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Time box | ~20 developer-hours app track + ~6 h parallel hardware spike — calendar dates pending DEC-001 |
+| Time box | ~20 developer-hours app track + conditional 3–5 h Live Lab spike (HUMAN-T01) — calendar dates pending DEC-001 |
 | Profile | hackathon |
-| Status | NOT_STARTED — **proposed, awaiting human approval** |
+| Status | NOT_STARTED (approved by human 2026-11-27) |
 
 ## Goal (demo sentence)
 "Emma finds a free room and books it; Ben's conflicting booking — even ten at once — is rejected; Emma sees and cancels her bookings."
@@ -20,7 +20,7 @@
 ## Parallel hardware track (not a user feature)
 | Task | Outcome |
 |---|---|
-| ITER-01-HW1 (embedded-engineer) | Hardware spike against the go/no-go criteria in [hardware-strategy.md](../../hardware/hardware-strategy.md). **Go/no-go decision at end of ITER-01** → product-owner applies the swap rule in [backlog.md](../../product/backlog.md). |
+| ITER-01-HW1 (embedded-engineer) | **Conditional on HUMAN-T01 (Live Lab slot) — not relied upon.** Level A only (DEC-015): vendor radar presence example verified remotely, HW-REMOTE capability evidence, 3–5 h. No slot → swap rule, demo fully SIMULATED. See [hardware-strategy.md](../../hardware/hardware-strategy.md). |
 
 ## Stretch
 - US-012 Manual check-in (API + button) if all committed stories are VERIFIED.
@@ -34,7 +34,7 @@
 | ITER-01-T04 | Reviews: code; security (IDOR on bookings — TM-04); UX | code-reviewer, security-engineer, ux-designer | read-only | T02, T03 | 2 | NOT_STARTED |
 | ITER-01-T05 | QA: AC verification + browser E2E booking journey + concurrency evidence | qa-engineer | `tests/e2e/**`, `docs/quality/**` | T04 | 2.5 | NOT_STARTED |
 | ITER-01-T06 | Integration + regression (ITER-00 smoke) | integration-engineer | `docs/integration/**` | T05 | 1 | NOT_STARTED |
-| ITER-01-HW1 | Hardware spike (see above) | embedded-engineer | `firmware/**`, `docs/hardware/**` | board + toolchain available (human) | 6 | NOT_STARTED |
+| ITER-01-HW1 | Live Lab Level A spike (conditional) | embedded-engineer | `docs/hardware/**` | HUMAN-T01 slot | 3–5 | NOT_STARTED |
 
 ## Gate plan
 | Story | A | B | C | D | E | F | G |
@@ -53,3 +53,5 @@ ITER-00: stack starts healthy, sign-in/out, 401/403, simulator heartbeat.
 
 ## Demo plan
 Emma searches a slot → books Vega → Ben tries overlapping slot → "Room already booked" → run concurrency test live (1×201, 9×409) → Emma cancels → slot free again.
+
+

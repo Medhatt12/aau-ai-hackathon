@@ -1,0 +1,15 @@
+{
+  "name": "spacepulse-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SpacePulse browser E2E + accessibility checks (Playwright, Chromium). Runs against a running stack.",
+  "scripts": {
+    "test": "playwright test",
+    "install:browser": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.7"
+  }
+}

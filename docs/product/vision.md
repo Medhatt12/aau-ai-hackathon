@@ -46,7 +46,7 @@ See [personas.md](personas.md): Emma (employee / booker), Lukas (focus worker / 
 |---|---|---|---|
 | R1 | Room booking and reservation management | MUST | EPIC-002 / FEAT-002 |
 | R2 | Real-time occupancy detection from devices | MUST | EPIC-003 / FEAT-003, FEAT-005 |
-| R3 | PSoC Edge E84 integration, embedded AI | SHOULD (hardware unverified) | FEAT-005, FEAT-007 (US-022), FEAT-010 (US-026), FEAT-011 (US-029) |
+| R3 | PSoC Edge E84 integration, embedded AI | SHOULD (stretch; no kits — `HW-REMOTE` via Infineon Live Lab at best, DEC-013) | FEAT-005, FEAT-007 (US-022), FEAT-010 (US-026), FEAT-011 (US-029) |
 | R4 | MQTT telemetry, commands and acknowledgements | MUST (telemetry) / SHOULD (commands) | FEAT-003, FEAT-007 — contract detail owned by architect/iot-engineer |
 | R5 | Detect ghost bookings and cancel automatically | MUST | FEAT-004 |
 | R6 | Auto release / early release | MUST | FEAT-004 |
@@ -66,8 +66,8 @@ See [personas.md](personas.md): Emma (employee / booker), Lukas (focus worker / 
 ## Non-goals (this release)
 | Non-goal | Reason |
 |---|---|
-| Multi-tenant SaaS (tenant onboarding, tenant admin) | Single demo organization suffices (proposed DEC-003) |
-| SSO / self-registration / password reset | Demo uses seeded users (proposed DEC-004) |
+| Multi-tenant SaaS (tenant onboarding, tenant admin) | Single demo organization suffices (DEC-003, accepted) |
+| SSO / self-registration / password reset | Demo uses seeded users (DEC-004, accepted) |
 | Control of real HVAC, lighting, mains or building automation (BACnet/KNX) | Safety constraint C3 |
 | Cameras, facial recognition, person identification or per-person tracking | Privacy constraint C2 |
 | Calendar integrations (Outlook/Google/Exchange) | Not needed to prove the hypothesis |
@@ -83,7 +83,8 @@ Defined in [success-metrics.md](success-metrics.md). North star: **room-hours re
 - `ASSUMPTION:` organization is a university/office campus in Austria (repo "aau"; Infineon Villach); timezone Europe/Vienna (BR-003).
 - `ASSUMPTION:` one to two E84 kits at most; most rooms are simulated.
 - `ASSUMPTION:` judging weighs innovation, technical depth incl. Infineon hardware use, impact/sustainability and demo quality (judging criteria unknown — open question Q1).
-- `ASSUMPTION:` team capacity ~80 developer-hours (proposed DEC-005).
+- Team capacity ~80 developer-hours (DEC-001, accepted).
+- The team has no E84 kits; hardware evidence is at best `HW-REMOTE` via the Infineon Live Lab (DEC-013).
 
 ## Open questions
 See the list in [mvp-scope.md](mvp-scope.md#open-product-questions).

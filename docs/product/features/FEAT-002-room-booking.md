@@ -93,7 +93,7 @@ Seed data used in AC: rooms **Orion** (capacity 6), **Vega** (4), **Lyra** (12),
 | Field | Value |
 |---|---|
 | Feature | `FEAT-002` |
-| Priority | MUST, Tier 1 (80 h band) |
+| Priority | MUST, Tier 1 (committed scope) |
 | Size / estimate | S / 3 h |
 | Type | user story |
 | Status | NOT_STARTED |

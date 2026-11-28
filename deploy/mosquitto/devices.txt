@@ -1,0 +1,11 @@
+# SpacePulse MQTT device users (username = deviceId = MQTT client ID).
+# Source of truth: docs/architecture/seed-data.md. Edit there first, then here.
+# One deviceId per line. Each needs env var MQTT_DEVICE_PASSWORD_<UPPER_SNAKE_DEVICE_ID>
+# (e.g. sim-orion-01 -> MQTT_DEVICE_PASSWORD_SIM_ORION_01) and a matching entry in
+# deploy/compose.yaml (broker.environment) and .env.example.
+sim-orion-01
+sim-vega-01
+sim-lyra-01
+sim-nova-01
+sim-polaris-01
+sim-cygnus-01

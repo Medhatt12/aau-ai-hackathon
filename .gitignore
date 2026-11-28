@@ -1,0 +1,54 @@
+# Secrets / local configuration
+.env
+.env.*
+!.env.example
+cj.txt
+*.cookies
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+secrets.json
+appsettings.*.local.json
+deploy/mosquitto/passwd
+deploy/mosquitto/acl
+deploy/mosquitto/generated/
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+*.db
+*.db-shm
+*.db-wal
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Test artifacts
+test-results/
+playwright-report/
+tests/e2e/.auth/
+
+# Logs / OS / IDE
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+
+# IDE
+.vs/

@@ -1,0 +1,1 @@
+{"schemaVersion":"1.0","messageId":"a3d0e1f4-7c2b-4b9e-8f10-5e6d7c8b9a01","deviceId":"pse84-orion-01","roomId":"orion","source":"physical","softwareVersion":"0.1.0+presence@1.0.0","bootId":"c1b2a3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d","seq":7,"deviceTime":"2026-11-27T10:04:01.250Z","timeSynced":true,"occupancy":{"state":"occupied","confidence":0.81}}

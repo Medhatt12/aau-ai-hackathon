@@ -1,0 +1,1 @@
+setIndicatorMode eco

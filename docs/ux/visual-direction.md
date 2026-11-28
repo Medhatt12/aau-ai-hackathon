@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Owner | ux-designer · Version 1 · Status: Draft, human confirmation requested (UXQ-07) |
+| Owner | ux-designer · Version 1 · Status: **Accepted** by the human on 2026-11-27 (DEC-011). No Infineon branding (not requested; reversible assumption). |
 
 ## Idea
 A building has a pulse; SpacePulse makes it **legible, not loud**. The interface is calm, neutral and precise, so that the few things that matter — a room's status, a countdown, a SIMULATED label, an estimate — stand out instantly. Intelligence is expressed through clarity and honesty (clear states, visible freshness, labelled estimates), sustainability through restraint (no greenwashing visuals, no leaf wallpaper).
@@ -29,7 +29,7 @@ Inter (variable) — neutral, very legible at small and projector sizes, excelle
 | Reserved / Booked | Violet `#6d28d9` | Clearly different from green and rose, also under protan/deutan vision |
 | Awaiting check-in | Amber `#b45309` | Attention, time-bound, paired with countdown |
 | Unknown | Neutral slate, dashed, hatched | Deliberately *no* hue: absence of knowledge, never confused with free |
-| Simulated | Solid ink chip | Maximum salience without implying a status |
+| Evidence (SIMULATED / HW-REMOTE / HW-PHYSICAL) | Solid ink chip for SIMULATED; outlined ink chips for HW-REMOTE and HW-PHYSICAL | Maximum salience for simulated data without implying a status |
 
 All values and contrast proofs: [design-system.md](design-system.md).
 

@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | ID | `mqtt:status@v1` |
-| Status | **Proposed** — awaiting architect approval (INIT-T06) |
+| Status | **Accepted** — architect approval 2026-11-27 (ITER-00) |
 | Owner | iot-engineer (MQTT detail, delegated by architect) |
 | Producers | Python simulator, PSoC Edge E84 firmware, broker (LWT on behalf of the device) |
 | Consumers | Backend `DeviceIntegration` adapter (device health/last-seen, US-010; evidence badge; indicator mode) |
 | Linked | US-007-AC1/AC4, US-010, US-015-AC3, US-020…US-022; BR-016, BR-018, BR-025 |
 | Related | [`mqtt:telemetry@v1`](mqtt-telemetry-v1.md) (envelope, ingress rules), [`mqtt:command@v1`](mqtt-command-v1.md) |
-| Version | 1.0.0 (2026-11-27) |
+| Version | 1.0.1 (2026-11-27) |
 
 ## 1. Topic and delivery
 
@@ -51,65 +51,9 @@
 
 ## 4. JSON Schema (draft 2020-12)
 
-Envelope fields are identical to `mqtt:telemetry@v1` §2, except `seq` minimum is **0** (0 only in LWT payloads). Extract to `schemas/mqtt-status-v1.schema.json`.
+Envelope fields are identical to `mqtt:telemetry@v1` §2, except `seq` minimum is **0** (0 only in LWT payloads).
 
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://spacepulse.local/contracts/mqtt-status-v1.schema.json",
-  "title": "mqtt:status@v1",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["schemaVersion","messageId","deviceId","roomId","source","softwareVersion","bootId","seq","deviceTime","timeSynced","state","reason"],
-  "properties": {
-    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
-    "messageId": { "type": "string", "format": "uuid" },
-    "deviceId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,47}$" },
-    "roomId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
-    "source": { "enum": ["simulated", "physical"] },
-    "softwareVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
-    "bootId": { "type": "string", "format": "uuid" },
-    "seq": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-    "deviceTime": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "timeSynced": { "type": "boolean" },
-    "state": { "enum": ["online", "offline"] },
-    "reason": { "enum": ["connect", "heartbeat", "change", "shutdown", "lwt"] },
-    "capabilities": {
-      "type": "array", "uniqueItems": true, "maxItems": 4,
-      "items": { "enum": ["occupancy", "sound", "item", "indicator"] }
-    },
-    "indicatorMode": { "enum": ["eco", "comfort", "unknown"] },
-    "heartbeatIntervalSec": { "type": "integer", "minimum": 1, "maximum": 60 },
-    "telemetryIntervalSec": { "type": "integer", "minimum": 1, "maximum": 60 },
-    "uptimeSec": { "type": "integer", "minimum": 0 },
-    "health": {
-      "type": "object", "additionalProperties": false,
-      "properties": {
-        "sensorOk": { "type": "boolean" },
-        "wifiRssiDbm": { "type": "integer", "minimum": -120, "maximum": 0 },
-        "bufferedDropped": { "type": "integer", "minimum": 0 }
-      }
-    },
-    "sim": {
-      "type": "object", "additionalProperties": false,
-      "required": ["scenario", "seed"],
-      "properties": {
-        "scenario": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$" },
-        "seed": { "type": "integer" }
-      }
-    }
-  },
-  "allOf": [
-    { "if": { "properties": { "source": { "const": "simulated" } } },
-      "then": { "properties": { "deviceId": { "pattern": "^sim-" } } },
-      "else": { "properties": { "deviceId": { "not": { "pattern": "^sim-" } }, "sim": false } } },
-    { "if": { "properties": { "state": { "const": "online" } } },
-      "then": { "required": ["capabilities", "indicatorMode", "heartbeatIntervalSec", "telemetryIntervalSec"],
-                "properties": { "reason": { "enum": ["connect", "heartbeat", "change"] }, "seq": { "minimum": 1 } } },
-      "else": { "properties": { "reason": { "enum": ["shutdown", "lwt"] } } } }
-  ]
-}
-```
+Machine-readable source of truth: [`schemas/mqtt-status-v1.schema.json`](schemas/mqtt-status-v1.schema.json) (draft 2020-12). If this page and the schema file ever disagree, the schema file wins. Shared valid/invalid fixtures: [`fixtures/`](fixtures/) (`mqtt-status-v1-*`, index in [`fixtures/README.md`](fixtures/README.md)). Schema and fixtures are validated by `scripts/validate_mqtt_contracts.py` (`py scripts/validate_mqtt_contracts.py`).
 
 ## 5. Examples
 
@@ -140,3 +84,4 @@ Invalid fixtures:
 | Date | Version | Change |
 |---|---|---|
 | 2026-11-27 | 1.0.0 | Initial proposal (INIT-T06). |
+| 2026-11-27 | 1.0.1 | 2026-11-27 — schemas extracted to schemas/, no semantic change (ITER-00-T01c). Status Accepted (architect approval 2026-11-27, ITER-00). |
