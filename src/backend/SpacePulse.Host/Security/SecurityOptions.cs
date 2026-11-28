@@ -27,6 +27,15 @@ public sealed class SecurityOptions
 
     /// <summary>Login attempts per minute per client IP (ADR-0007: 5).</summary>
     public int LoginPermitsPerMinute { get; set; } = 5;
+
+    /// <summary>SR-BKG-11: state-changing API calls (B1, B4) per minute per user, combined.</summary>
+    public int UserWritePermitsPerMinute { get; set; } = 20;
+
+    /// <summary>SR-BKG-11: read API calls (R2, R3, B2, B3) per minute per user.</summary>
+    public int UserReadPermitsPerMinute { get; set; } = 120;
+
+    /// <summary>SR-BKG-12: maximum request body size for <c>/api/*</c> in bytes (16 KB).</summary>
+    public int MaxApiRequestBodyBytes { get; set; } = 16 * 1024;
 }
 
 internal sealed class SecurityOptionsValidator(IHostEnvironment environment) : IValidateOptions<SecurityOptions>
@@ -47,6 +56,21 @@ internal sealed class SecurityOptionsValidator(IHostEnvironment environment) : I
         if (options.LoginPermitsPerMinute is < 1 or > 1000)
         {
             failures.Add($"{SecurityOptions.SectionName}:LoginPermitsPerMinute must be between 1 and 1000.");
+        }
+
+        if (options.UserWritePermitsPerMinute is < 1 or > 100_000)
+        {
+            failures.Add($"{SecurityOptions.SectionName}:UserWritePermitsPerMinute must be between 1 and 100000.");
+        }
+
+        if (options.UserReadPermitsPerMinute is < 1 or > 100_000)
+        {
+            failures.Add($"{SecurityOptions.SectionName}:UserReadPermitsPerMinute must be between 1 and 100000.");
+        }
+
+        if (options.MaxApiRequestBodyBytes is < 1024 or > 1024 * 1024)
+        {
+            failures.Add($"{SecurityOptions.SectionName}:MaxApiRequestBodyBytes must be between 1024 and 1048576.");
         }
 
         if (options.TrustForwardedHeaders)

@@ -34,6 +34,7 @@ public static class IdentityModule
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<AuthService>();
         services.AddScoped<IUserSessionValidator>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IModuleInitializer, IdentityInitializer>();
         return services;
     }

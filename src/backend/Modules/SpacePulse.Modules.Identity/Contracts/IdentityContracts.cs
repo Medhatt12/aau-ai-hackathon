@@ -14,3 +14,13 @@ public interface IUserSessionValidator
 {
     Task<bool> IsActiveAsync(Guid sessionId, Guid userId, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Display names of users for views that may show them (BR-009: booker and FacilityManager only).
+/// Callers must never log the returned names (SEC-REQ-21).
+/// </summary>
+public interface IUserDirectory
+{
+    /// <summary>Returns the display name for every known id; unknown ids are absent from the result.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetDisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+}

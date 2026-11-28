@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  ITER-00 API-level acceptance checks (US-001-AC3, US-002-AC3/AC4/AC5, CSRF F-03, login rate limit).
+  ITER-00 API-level acceptance checks (US-001-AC3, US-002-AC3/AC4/AC5, CSRF F-03, login rate limit) plus
+  Content-Security-Policy header checks on / and /api/v1/auth/me (SEC-REQ-22, SEC-T07-02).
 .DESCRIPTION
   Runs against a running stack. Passwords are read ONLY from environment variables
   SPACEPULSE_DEMO_PASSWORD_EMMA / SPACEPULSE_DEMO_PASSWORD_FELIX and are never printed.
@@ -50,6 +51,16 @@ function JarCookieHeader($jar) {
     $p = ($_ -replace '^#HttpOnly_', '') -split "`t"; "$($p[5])=$($p[6])" }) -join '; '
 }
 
+# SEC-REQ-22 / SEC-T07-02: every Content-Security-Policy header must avoid 'unsafe-*'; at least one must contain
+# script-src 'self' and object-src 'none'.
+function RecordCsp($id, $r) {
+  $csp = @([regex]::Matches([string]$r.Headers, "(?im)^content-security-policy:[ `t]*(.*?)[ `t]*`r?$") | ForEach-Object { $_.Groups[1].Value })
+  $hasScript = @($csp | Where-Object { $_ -match "(^|;)\s*script-src 'self'" }).Count -gt 0
+  $hasObject = @($csp | Where-Object { $_ -match "(^|;)\s*object-src 'none'" }).Count -gt 0
+  $hasUnsafe = @($csp | Where-Object { $_ -match 'unsafe-' }).Count -gt 0
+  Record $id "CSP: script-src 'self', object-src 'none', no unsafe-" "$($r.Status), $($csp.Count) CSP header(s), script-src 'self'=$hasScript, object-src 'none'=$hasObject, unsafe-=$hasUnsafe" ($csp.Count -ge 1 -and $hasScript -and $hasObject -and -not $hasUnsafe)
+}
+
 try {
   if (-not $env:SPACEPULSE_DEMO_PASSWORD_EMMA -or -not $env:SPACEPULSE_DEMO_PASSWORD_FELIX) { throw 'Demo password env vars not set.' }
   $emmaJar = Join-Path $tmp 'emma.jar'; $felixJar = Join-Path $tmp 'felix.jar'; $anonJar = Join-Path $tmp 'anon.jar'
@@ -59,6 +70,12 @@ try {
     $r = Invoke-Curl -Path $p -Jar $anonJar
     Record "AC3 anon GET $p" 401 $r.Status ($r.Status -eq 401)
   }
+
+  # SEC-T07-02: CSP on the SPA and on a proxied API response (anonymous 401)
+  $r = Invoke-Curl -Path '/' -Jar $anonJar
+  RecordCsp 'CSP GET /' $r
+  $r = Invoke-Curl -Path '/api/v1/auth/me' -Jar $anonJar
+  RecordCsp 'CSP anon GET /api/v1/auth/me' $r
 
   # Emma
   $r = Login 'emma@spacepulse.local' $env:SPACEPULSE_DEMO_PASSWORD_EMMA $emmaJar
@@ -99,6 +116,7 @@ try {
   Record 'F-03 POST logout no Origin' '403' $r.Status ($r.Status -eq 403)
   $r = Invoke-Curl -Path '/api/v1/auth/me' -Jar $felixJar
   Record 'Felix session survives rejected POSTs' 200 $r.Status ($r.Status -eq 200)
+  RecordCsp 'CSP Felix GET /api/v1/auth/me' $r
 
   # US-002-AC5: logout, replay old cookie
   $old = JarCookieHeader $emmaJar

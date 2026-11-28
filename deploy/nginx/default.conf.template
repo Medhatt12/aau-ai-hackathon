@@ -23,12 +23,23 @@ server {
     resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
     set $spacepulse_backend http://backend:8080;
 
-    # Security headers (also applied to proxied responses). Keep CSP minimal so the
-    # Angular app works; no location below defines add_header (would drop these).
+    # Security headers (also applied to proxied responses); no location below defines
+    # add_header (that would drop these).
+    # CSP (SEC-REQ-22 / SEC-08): strict same-origin, no 'unsafe-inline' / 'unsafe-eval'.
+    # - Requires the Angular production build with critical-CSS inlining disabled
+    #   (angular.json: optimization.styles.inlineCritical=false), otherwise index.html
+    #   contains an inline onload handler that this policy blocks.
+    # - style-src 'self' is enough: the app has no component styles (no injected <style>);
+    #   runtime CSSOM writes (element.style.setProperty) are not restricted by CSP.
+    #   Frontend rule (CR-T07-02): NO component `styles`/`styleUrl(s)` and NO static
+    #   `style="..."` attributes or `[attr.style]` bindings (both are blocked inline styles).
+    #   Use CSS classes from the global stylesheet or `[style.prop]` / `[ngStyle]` bindings
+    #   (applied via CSSOM, allowed). Otherwise add a nonce (ngCspNonce), never 'unsafe-inline'.
+    # - connect-src 'self' also covers same-origin ws:/wss: (CSP Level 3) for SignalR.
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "same-origin" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
 
     # Common proxy settings. IMPORTANT: nginx inherits proxy_set_header only when a
     # location defines none itself, so ALL of them live here (none per location).

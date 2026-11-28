@@ -18,6 +18,12 @@ public static class ProblemCodes
     public const string ResourceNotFound = "resource.not-found";
     public const string ServerError = "server.error";
 
+    /// <summary>Per-user API rate limit exceeded: 429 + <c>Retry-After</c> (SR-BKG-11; rest-api-v1 §3, ARCH-DEC-ITER01-12).</summary>
+    public const string RequestRateLimited = "request.rate-limited";
+
+    /// <summary>Request body above the 16 KB <c>/api/*</c> limit: 413 (SR-BKG-12; rest-api-v1 §3, ARCH-DEC-ITER01-12).</summary>
+    public const string RequestTooLarge = "request.too-large";
+
     public const string TypePrefix = "https://spacepulse.local/problems/";
 
     /// <summary>Default code for a status code when an endpoint did not set one explicitly.</summary>
@@ -27,6 +33,7 @@ public static class ProblemCodes
         StatusCodes.Status401Unauthorized => AuthRequired,
         StatusCodes.Status403Forbidden => AuthForbidden,
         StatusCodes.Status404NotFound => ResourceNotFound,
+        StatusCodes.Status413PayloadTooLarge => RequestTooLarge,
         StatusCodes.Status415UnsupportedMediaType => RequestJsonRequired,
         StatusCodes.Status429TooManyRequests => AuthRateLimited,
         _ when statusCode >= 500 => ServerError,
@@ -44,6 +51,8 @@ public static class ProblemCodes
         RequestJsonRequired => "Content-Type must be application/json",
         ResourceNotFound => "Resource not found",
         ServerError => "An unexpected error occurred",
+        RequestRateLimited => "Too many requests. Please try again later",
+        RequestTooLarge => "The request body is too large",
         _ => "The request is invalid",
     };
 }
@@ -62,6 +71,18 @@ public static class ApiProblem
             type: ProblemCodes.TypePrefix + code,
             extensions: new Dictionary<string, object?> { ["code"] = code });
 
+    /// <summary>
+    /// 400 <c>validation.failed</c> with an <c>errors</c> map (<c>{field: [message]}</c>, rest-api-v1 §3).
+    /// Messages must never echo submitted values (SR-BKG-07).
+    /// </summary>
+    public static IResult Validation(IReadOnlyDictionary<string, string[]> errors, string? detail = null) =>
+        Results.Problem(
+            statusCode: StatusCodes.Status400BadRequest,
+            title: TitleFor(StatusCodes.Status400BadRequest),
+            detail: detail ?? ProblemCodes.DefaultDetail(ProblemCodes.ValidationFailed),
+            type: ProblemCodes.TypePrefix + ProblemCodes.ValidationFailed,
+            extensions: new Dictionary<string, object?> { ["code"] = ProblemCodes.ValidationFailed, ["errors"] = errors });
+
     /// <summary>Writes the problem directly (for middleware / authentication events).</summary>
     public static Task WriteAsync(HttpContext context, int statusCode, string code, string? detail = null)
     {
@@ -77,6 +98,7 @@ public static class ApiProblem
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        413 => "Content Too Large",
         415 => "Unsupported Media Type",
         429 => "Too Many Requests",
         503 => "Service Unavailable",

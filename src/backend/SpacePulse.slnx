@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/Modules/">
+    <Project Path="Modules/SpacePulse.Modules.Bookings/SpacePulse.Modules.Bookings.csproj" />
     <Project Path="Modules/SpacePulse.Modules.DeviceIntegration/SpacePulse.Modules.DeviceIntegration.csproj" />
     <Project Path="Modules/SpacePulse.Modules.Identity/SpacePulse.Modules.Identity.csproj" />
     <Project Path="Modules/SpacePulse.Modules.Rooms/SpacePulse.Modules.Rooms.csproj" />
@@ -7,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/SpacePulse.Api.Tests/SpacePulse.Api.Tests.csproj" />
     <Project Path="tests/SpacePulse.Architecture.Tests/SpacePulse.Architecture.Tests.csproj" />
+    <Project Path="tests/SpacePulse.Modules.Bookings.Tests/SpacePulse.Modules.Bookings.Tests.csproj" />
     <Project Path="tests/SpacePulse.Modules.DeviceIntegration.Tests/SpacePulse.Modules.DeviceIntegration.Tests.csproj" />
   </Folder>
   <Project Path="SpacePulse.BuildingBlocks/SpacePulse.BuildingBlocks.csproj" />

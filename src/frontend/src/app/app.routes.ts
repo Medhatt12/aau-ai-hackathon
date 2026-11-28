@@ -17,8 +17,19 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'rooms' },
       {
         path: 'rooms',
-        title: 'Rooms — SpacePulse',
+        title: 'Find a room — SpacePulse',
         loadComponent: () => import('./features/rooms/rooms-page').then((m) => m.RoomsPage),
+      },
+      {
+        // Title is replaced with "<Room name> schedule — SpacePulse" once the room is known.
+        path: 'rooms/:roomId',
+        title: 'Room schedule — SpacePulse',
+        loadComponent: () => import('./features/rooms/room-schedule-page').then((m) => m.RoomSchedulePage),
+      },
+      {
+        path: 'bookings',
+        title: 'My bookings — SpacePulse',
+        loadComponent: () => import('./features/bookings/my-bookings-page').then((m) => m.MyBookingsPage),
       },
       {
         // FacilityManager variant

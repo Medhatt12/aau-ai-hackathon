@@ -12,6 +12,19 @@ import { EVIDENCE_DIR } from './env';
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 export async function axeScan(page: Page, name: string): Promise<number> {
+  return (await runAxe(page, name)).length;
+}
+
+/**
+ * ITER-01 (UXR-FEAT-002-c1 Q4): same scan + JSON evidence, returns the rule ids with impact serious/critical.
+ * Callers assert with `expect.soft(…).toEqual([])` so every state is still scanned and recorded.
+ */
+export async function axeSeriousOrCritical(page: Page, name: string): Promise<string[]> {
+  const summary = await runAxe(page, name);
+  return summary.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.impact})`);
+}
+
+async function runAxe(page: Page, name: string) {
   // Route fade-in animations lower opacity mid-transition and cause false colour-contrast hits — let them finish.
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
   const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -29,5 +42,5 @@ export async function axeScan(page: Page, name: string): Promise<number> {
       '\n',
   );
   test.info().annotations.push({ type: `axe ${name}`, description: `${summary.length} violation rule(s)` });
-  return summary.length;
+  return summary;
 }

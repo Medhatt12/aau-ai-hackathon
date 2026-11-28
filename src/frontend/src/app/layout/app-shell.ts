@@ -38,20 +38,25 @@ const NAV_LINK =
         <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 px-4 sm:gap-x-6 lg:flex-nowrap">
           <a
             routerLink="/rooms"
-            class="order-1 inline-flex min-h-14 shrink-0 items-center text-xl font-semibold text-text lg:min-h-16"
+            class="order-1 inline-flex min-h-14 shrink-0 items-center text-xl font-semibold text-text max-[359px]:text-lg lg:min-h-16"
             >SpacePulse</a
           >
-          <!-- Row 2 below lg. Below sm the simulation pill lives here (right-aligned) so the header stays ≤ 2 rows. -->
+          <!-- Row 2 below lg: nav only (v1.3 / UX-08: the simulation pill moved into <main> below sm). -->
           <div
-            class="order-3 flex w-full min-w-0 items-center gap-3 border-t border-border max-[359px]:gap-2 lg:order-2 lg:w-auto lg:border-t-0"
+            class="order-3 flex w-full min-w-0 items-center border-t border-border lg:order-2 lg:w-auto lg:border-t-0"
             data-testid="nav-row"
           >
-            <!-- DEF-004: nav + compact pill must fit 288 px (320 px viewport − px-4) on one row. -->
+            <!-- Rooms · My bookings · Devices must fit 288 px (320 px viewport − px-4) on one line. -->
             <nav aria-label="Main" class="min-w-0">
-              <ul class="flex gap-6 max-[359px]:gap-4" data-testid="nav-list">
+              <ul class="flex gap-6 whitespace-nowrap max-[359px]:gap-4" data-testid="nav-list">
                 <li>
                   <a routerLink="/rooms" routerLinkActive="is-active" ariaCurrentWhenActive="page" [class]="navLink"
                     >Rooms</a
+                  >
+                </li>
+                <li>
+                  <a routerLink="/bookings" routerLinkActive="is-active" ariaCurrentWhenActive="page" [class]="navLink"
+                    >My bookings</a
                   >
                 </li>
                 @if (auth.isFacilityManager()) {
@@ -67,9 +72,6 @@ const NAV_LINK =
                 }
               </ul>
             </nav>
-            @if (simulation.active()) {
-              <span class="ml-auto shrink-0 sm:hidden" data-testid="simulation-pill-narrow"><app-simulation-pill /></span>
-            }
           </div>
           <!-- flex-1 + basis-0: this cluster shrinks instead of wrapping to its own row. -->
           <div class="order-2 flex min-w-0 flex-1 basis-0 items-center justify-end gap-3 lg:order-3">
@@ -79,20 +81,25 @@ const NAV_LINK =
               /></span>
             }
             @if (auth.user(); as user) {
+              <!-- UX-08: the role is never truncated; the name truncates first; below 360 px the role may wrap. -->
               <p class="flex min-w-0 flex-col text-sm sm:flex-row sm:gap-1" data-testid="user-block">
-                <span class="truncate font-semibold text-text">{{ user.displayName }}</span
+                <span class="min-w-0 truncate font-semibold text-text">{{ user.displayName }}</span
                 ><span class="sr-only">, </span><span aria-hidden="true" class="hidden sm:inline">·</span>
-                <span class="truncate text-text-muted">{{ auth.roleLabel() }}</span>
+                <span class="shrink-0 whitespace-nowrap text-text-muted max-[359px]:whitespace-normal">{{
+                  auth.roleLabel()
+                }}</span>
               </p>
             }
             <button
               type="button"
-              class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md px-3 font-medium whitespace-nowrap text-text hover:bg-surface-muted sm:min-h-10"
+              class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap text-text hover:bg-surface-muted sm:min-h-10 sm:px-3"
               [attr.aria-busy]="signingOut() || null"
               (click)="signOut()"
             >
               <app-icon name="log-out" [size]="20" />
-              <span class="max-[359px]:sr-only">{{ signingOut() ? 'Signing out…' : 'Sign out' }}</span>
+              <span class="max-sm:sr-only" data-testid="sign-out-label">{{
+                signingOut() ? 'Signing out…' : 'Sign out'
+              }}</span>
             </button>
           </div>
         </div>
@@ -100,6 +107,12 @@ const NAV_LINK =
       <app-connection-banner />
     </div>
     <main #main id="main" tabindex="-1" class="mx-auto max-w-7xl px-4 py-6 lg:py-8">
+      @if (simulation.active()) {
+        <!-- Below sm the SimulationPill sits in a right-aligned strip at the top of main (v1.3 §2.1). -->
+        <div class="mb-2 flex justify-end sm:hidden" data-testid="simulation-pill-narrow">
+          <app-simulation-pill />
+        </div>
+      }
       <router-outlet />
     </main>
   `,

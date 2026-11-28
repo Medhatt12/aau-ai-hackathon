@@ -29,8 +29,9 @@ x-device-passwords: &device-passwords
 
 services:
   broker:
-    # eclipse-mosquitto 2.1.4; digest pinned per SEC-REQ-24 (resolved from local pull 2026-11-27).
-    image: docker.io/library/eclipse-mosquitto:2@sha256:339bc867f81aff6a22c106563858b2b52612b38e4aa783d8a8e018202168d984
+    # eclipse-mosquitto 2.1.4; pinned by multi-arch index digest per SEC-REQ-24 / SEC-09
+    # (resolved via `podman manifest inspect` 2026-11-28).
+    image: docker.io/library/eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     # Non-root for the whole container (image user `mosquitto`).
     user: "1883:1883"
     # Generate passwd/acl from env inside the container, then exec mosquitto.
@@ -131,6 +132,20 @@ services:
       context: ..
       dockerfile: deploy/frontend.Containerfile
     image: localhost/spacepulse-frontend:dev
+    # SEC-10: read-only root fs. nginx-unprivileged (uid 101) writes only to:
+    #   /etc/nginx/conf.d  - entrypoint renders templates/default.conf.template here (envsubst)
+    #   /tmp               - nginx.pid and proxy/client body temp paths (image nginx.conf)
+    #   /var/cache/nginx   - nginx cache dir
+    # `U` chowns each tmpfs to the container user on every start (see broker).
+    # `noexec` (CR-T07-07 / SEC-T07-04): nothing is executed from these mounts (the
+    # entrypoint scripts live in the image under /docker-entrypoint.d; conf.d only
+    # receives the rendered config). Podman adds nosuid,nodev itself.
+    # /var/run is not needed (pid lives in /tmp in this image).
+    read_only: true
+    tmpfs:
+      - /etc/nginx/conf.d:size=1m,mode=0755,U,noexec
+      - /var/cache/nginx:size=16m,mode=0755,U,noexec
+      - /tmp:size=64m,mode=1777,noexec
     cap_drop: [ALL]
     security_opt: ["no-new-privileges"]
     ports:

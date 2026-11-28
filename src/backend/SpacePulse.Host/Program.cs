@@ -3,6 +3,7 @@ using SpacePulse.BuildingBlocks.Http;
 using SpacePulse.Host.Health;
 using SpacePulse.Host.Infrastructure;
 using SpacePulse.Host.Security;
+using SpacePulse.Modules.Bookings;
 using SpacePulse.Modules.DeviceIntegration;
 using SpacePulse.Modules.Identity;
 using SpacePulse.Modules.Rooms;
@@ -50,6 +51,7 @@ builder.Services.AddSpacePulseHealthChecks();
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddRoomsModule(builder.Configuration);
 builder.Services.AddDeviceIntegrationModule(builder.Configuration);
+builder.Services.AddBookingsModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -60,6 +62,7 @@ if (builder.Configuration.GetValue<bool>($"{SecurityOptions.SectionName}:{nameof
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseMiddleware<ApiRequestBodyLimitMiddleware>();
 app.UseMiddleware<CsrfProtectionMiddleware>();
 app.UseRouting();
 app.UseAuthentication();
@@ -70,6 +73,7 @@ app.MapSpacePulseHealth();
 app.MapIdentityModule();
 app.MapRoomsModule();
 app.MapDeviceIntegrationModule();
+app.MapBookingsModule();
 
 await app.RunAsync();
 return 0;

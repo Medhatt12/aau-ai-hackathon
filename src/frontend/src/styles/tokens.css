@@ -44,6 +44,9 @@
   --sp-shadow-md: 0 4px 12px rgb(15 23 42 / 0.1);
   --sp-shadow-lg: 0 12px 32px rgb(15 23 42 / 0.18);
 
+  /* Dialog backdrop (design-system §10 Dialog: ink-950 / 50 %) */
+  --sp-color-backdrop: rgb(2 6 23 / 0.5);
+
   /* 7. Motion */
   --sp-duration-fast: 120ms;
   --sp-duration-base: 200ms;

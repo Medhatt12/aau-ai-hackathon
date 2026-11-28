@@ -23,9 +23,10 @@ Test projects (`src/backend/tests`):
 
 | Project | Scope |
 |---|---|
-| `SpacePulse.Architecture.Tests` | Module boundaries (NetArchTest): only `Contracts` and the module entry point are public, no cross-module references, Domain free of EF Core/ASP.NET, BuildingBlocks free of modules, `TimeProvider` used instead of the system clock. |
+| `SpacePulse.Architecture.Tests` | Module boundaries (NetArchTest): only `Contracts` and the module entry point are public, cross-module references only along the allow-list (`Bookings → Rooms.Contracts, Identity.Contracts`; feat-002 design §1), no raw-SQL string APIs (SR-BKG-19), Domain free of EF Core/ASP.NET, BuildingBlocks free of modules, `TimeProvider` used instead of the system clock. |
 | `SpacePulse.Modules.DeviceIntegration.Tests` | Ingestion pipeline (validation, identity, dedup and ordering, connection rule) and contract fixtures checked against JSON Schemas. |
-| `SpacePulse.Api.Tests` | `WebApplicationFactory` integration tests covering auth, CSRF, rate limit, forwarded-header trust, startup validation (secrets/proxy config), session lifecycle (8 h absolute, seed reconciliation, INTEGER timestamps), generic 500 handling, health, rooms, devices and log hygiene. They use a temp-file SQLite database, the MQTT adapter is disabled, `BaseAddress = https://localhost` and `AllowedOrigin = https://localhost` (ADR-0007 revision note). Test-host-only hooks: `X-Test-Client-Ip` sets the simulated peer IP, `/__test/throw` throws (never registered in the real host), optional `FakeTimeProvider`. |
+| `SpacePulse.Modules.Bookings.Tests` | Booking rules (alignment, current slot, horizon, bookable hours, DST, derived status, check-in window), strict request parsing, slot-claim primary-key violations on a migrated temp-file database (BT-02), backstop mapping, use-case object-level checks, UUIDv4 ids, busy timeout and no sensitive-data logging. |
+| `SpacePulse.Api.Tests` | `WebApplicationFactory` integration tests covering auth, CSRF, rate limit, forwarded-header trust, startup validation (secrets/proxy config), session lifecycle (8 h absolute, seed reconciliation, INTEGER timestamps), generic 500 handling, health, rooms, devices, log hygiene and the booking endpoints (R2, R3, B1–B4: validation order and exact problem texts, BR-009 visibility, cancel rules, CSRF, per-user rate limits, 16 KB body limit, route authorization matrix, restart persistence, Data Protection key persistence, US-003-AC5 performance fixture, and the US-005-AC3 concurrency test with 10 test-only users × 20 rounds on a file-based database). They use a temp-file SQLite database, the MQTT adapter is disabled, `BaseAddress = https://localhost` and `AllowedOrigin = https://localhost` (ADR-0007 revision note). Test-host-only hooks: `X-Test-Client-Ip` sets the simulated peer IP, `/__test/throw` throws (never registered in the real host), optional `FakeTimeProvider`. |
 
 Tests need no broker, no network and no secrets. Test passwords are fixed dummy values set inside `SpacePulseApiFactory`.
 
@@ -76,6 +77,12 @@ Configuration sources follow the ASP.NET Core defaults, in increasing priority: 
 | `SpacePulse:Security:KnownProxyNetworks:{i}` | `SpacePulse__Security__KnownProxyNetworks__{i}` | *(empty)* | CIDR networks of trusted reverse proxies, e.g. `SpacePulse__Security__KnownProxyNetworks__0=10.89.10.0/24` (compose network). **Required** (≥ 1 entry) when `TrustForwardedHeaders=true`; each entry must be valid CIDR. The default loopback trust is kept. |
 | `SpacePulse:Security:LoginPermitsPerMinute` | `SpacePulse__Security__LoginPermitsPerMinute` | `5` | Fixed 1-minute window per client IP. Valid range is 1–1000. A rejected request gets 429 `auth.rate-limited` with `Retry-After`. |
 | `SpacePulse:Timers:StaleThresholdSeconds` | `SpacePulse__Timers__StaleThresholdSeconds` | `30` | Range 1–3600. Sets when a device becomes `Offline` because no valid message arrived. |
+| `SpacePulse:Timers:CheckInLeadSeconds` / `GracePeriodSeconds` | `SpacePulse__Timers__CheckInLeadSeconds` / `…GracePeriodSeconds` | `600` / `600` | Range 1–3600. Used for a booking's `checkInWindow`. |
+| `SpacePulse:Organization:TimeZone` | `SpacePulse__Organization__TimeZone` | `Europe/Vienna` | IANA id for BR-005 (horizon by local date, bookable hours). Startup fails if the runtime cannot resolve it (missing tz data). On Windows hosts (no ICU because of `InvariantGlobalization`) `Europe/Vienna` falls back to `W. Europe Standard Time`. |
+| `SpacePulse:Bookings:BookableFrom` / `BookableTo` | `SpacePulse__Bookings__BookableFrom` / `…BookableTo` | `07:00` / `22:00` | Local `HH:mm`, on 15-minute boundaries, From < To. |
+| `SpacePulse:Security:UserWritePermitsPerMinute` / `UserReadPermitsPerMinute` | `SpacePulse__Security__UserWritePermitsPerMinute` / `…UserReadPermitsPerMinute` | `20` / `120` | Per-user fixed 1-minute windows (SR-BKG-11): B1 + B4 share the write budget; R2, R3, B2, B3 use the read budget. 429 `request.rate-limited` with `Retry-After`. |
+| `SpacePulse:Security:MaxApiRequestBodyBytes` | `SpacePulse__Security__MaxApiRequestBodyBytes` | `16384` | Body limit for `/api/*` (SR-BKG-12); larger bodies get 413 `request.too-large`. |
+| `SpacePulse:DataProtection:KeysPath` | `SpacePulse__DataProtection__KeysPath` | `""` | Empty = framework default. When set, Data Protection keys are persisted there (directory created), so session cookies survive host re-creation (ADR-0007 revision 2026-11-28, OBS-05). The image sets `/data/dp-keys`. |
 | `SpacePulse:Mqtt:Enabled` | `SpacePulse__Mqtt__Enabled` | `true` | `false` disables the adapter. `/health/ready` then stays 503. |
 | `SpacePulse:Mqtt:Host` | `SpacePulse__Mqtt__Host` | `localhost` | Required. Use `broker` inside compose. |
 | `SpacePulse:Mqtt:Port` | `SpacePulse__Mqtt__Port` | `1883` | Range 1–65535. |
@@ -105,7 +112,7 @@ No secret is committed. `appsettings.json` contains only empty `Password` values
 - **Containers/compose:** use environment variables taken from the git-ignored `.env`. `.env.example` holds placeholders only. Create `.env` with `deploy/scripts/new-env.ps1` / `new-env.sh`, which fills every empty `*_PASSWORD` variable with a random value. The compose `backend` service (active in `deploy/compose.yaml`) maps these variables to `SpacePulse__DemoUsers__{0,1,2}__Password` and `SpacePulse__Mqtt__Password`.
 - Passwords are stored only as `PasswordHasher<T>` hashes in `identity_users`. Logs contain user GUIDs only, never e-mails, names, passwords or cookies (BR-032).
 
-## Endpoints (rest-api-v1, ITER-00 subset)
+## Endpoints (rest-api-v1, ITER-01 subset)
 
 | ID | Route | Auth |
 |---|---|---|
@@ -114,9 +121,15 @@ No secret is committed. `appsettings.json` contains only empty `Password` values
 | A3 | `GET /api/v1/auth/me` → `Me` | signed in |
 | R1 | `GET /api/v1/rooms` → `Room[]` (7 seeded rooms) | signed in |
 | D1 | `GET /api/v1/devices` → `Device[]` (sorted by `roomId`, `deviceId`) | FacilityManager |
+| R2 | `GET /api/v1/rooms/availability?startUtc=&endUtc=&attendees=` → free `Room[]` | signed in (read budget) |
+| R3 | `GET /api/v1/rooms/{roomId}/schedule?fromUtc=&toUtc=` (≤ 7 d) → `ScheduleItem[]` (BR-009 visibility) | signed in (read budget) |
+| B1 | `POST /api/v1/bookings` `{roomId,startUtc,endUtc,attendees,title?}` → 201 `Booking` | signed in (write budget) |
+| B2 | `GET /api/v1/bookings/mine?fromUtc=&toUtc=` (defaults now − 7 d / now + 15 d, ≤ 31 d) → own `Booking[]` | signed in (read budget) |
+| B3 | `GET /api/v1/bookings/{id}` → `Booking` (Employee non-owner → 404) | owner / FacilityManager |
+| B4 | `POST /api/v1/bookings/{id}/cancel` `{reason?}` → `Booking` (FM on others: reason required) | owner / FacilityManager (write budget) |
 | — | `GET /health/live`, `GET /health/ready` | anonymous |
 
-Every other route requires a session (fallback policy). Errors are RFC 9457 ProblemDetails with `code` and `traceId`. Every POST/PUT/PATCH/DELETE must send `Content-Type: application/json` (otherwise 415 `request.json-required`) and `Origin` equal to `AllowedOrigin` (otherwise 403 `request.origin-invalid`). No CORS policy is registered.
+Booking times in requests must be UTC strings ending in `Z` (`yyyy-MM-ddTHH:mm:ss[.fff]Z`) and on 15-minute boundaries; validation order and the exact `detail` texts follow [feat-002-booking-design §4](../../docs/architecture/feat-002-booking-design.md). Every other route requires a session (fallback policy). Errors are RFC 9457 ProblemDetails with `code` and `traceId`. Every POST/PUT/PATCH/DELETE must send `Content-Type: application/json` (otherwise 415 `request.json-required`) and `Origin` equal to `AllowedOrigin` (otherwise 403 `request.origin-invalid`). No CORS policy is registered.
 
 ## Health and container probe
 
@@ -156,10 +169,11 @@ The JSON Schemas have one source: `docs/architecture/contracts/schemas/`. `Direc
   | Identity | `IdentityDbContext` | `identity_users`, `identity_sessions` | `__identity_migrations` |
   | Rooms | `RoomsDbContext` | `room_rooms` | `__room_migrations` |
   | DeviceIntegration | `DeviceIntegrationDbContext` | `device_devices` | `__device_migrations` |
+  | Bookings | `BookingsDbContext` | `booking_bookings`, `booking_room_slot_claims`, `booking_user_slot_claims` | `__booking_migrations` |
 
 - **EF Core migrations** live in each module's `Infrastructure/Migrations` (`Initial*`, 2026-11-27). Do not use `EnsureCreated`.
 - **Timestamps (ADR-0004, CR-03):** every `DateTimeOffset` property is stored as UTC unix milliseconds in an `INTEGER` column via the shared `UnixMillisecondsDateTimeOffsetConverter` (`ConfigureConventions` → `UseUnixMillisecondsTimestamps()` in every module DbContext). Values read back with offset 0 and millisecond precision.
-- **Applied at startup.** `ModuleInitializationService` is the first hosted service, so it runs before the MQTT adapter starts. It sets `PRAGMA journal_mode=WAL`, then runs each module's `IModuleInitializer` in order: Identity (10) → Rooms (20) → DeviceIntegration (30). Each initializer calls `Database.MigrateAsync()` and then an idempotent seed:
+- **Applied at startup.** `ModuleInitializationService` is the first hosted service, so it runs before the MQTT adapter starts. It sets `PRAGMA journal_mode=WAL`, then runs each module's `IModuleInitializer` in order: Identity (10) → Rooms (20) → DeviceIntegration (30) → Bookings (50; 40 is reserved for Occupancy). Each initializer calls `Database.MigrateAsync()` and then an idempotent seed:
   - users: purge expired sessions, then reconcile with config (upsert; delete unconfigured users; revoke sessions on password/role change);
   - rooms: upsert of name, capacity and equipment from [seed-data.md](../../docs/architecture/seed-data.md);
   - devices: insert missing registry rows only. Existing device rows are never overwritten, because they may be re-assigned or deactivated later.
@@ -174,6 +188,7 @@ The JSON Schemas have one source: `docs/architecture/contracts/schemas/`. `Direc
 
   `Microsoft.EntityFrameworkCore.Design` is referenced (private) by the Host. Each module also has an `IDesignTimeDbContextFactory` (default connection string). The Identity initial migration was regenerated on 2026-11-28 for CR-03 (`identity_sessions.CreatedAtUtc` is `INTEGER`). Its new ID is `20261127233553_InitialIdentity`. It was generated with dotnet-ef 9.0.9 against runtime 10.0.15 (the tool warns about the version but the output is correct).
 - **One-time reset after the Identity regeneration (CR-10):** if you created a database before 2026-11-28, delete it once: the local `spacepulse.db*` files, or the compose volume `spacepulse_backend-data` (`podman volume rm spacepulse_backend-data` while the stack is down). An old database has a history row for the previous migration ID and an incompatible `identity_sessions` schema.
+- **Booking integrity (ADR-0004 + amendment):** one row per 15-minute slot in `booking_room_slot_claims` (PK `RoomId, SlotStartUtc`) and `booking_user_slot_claims` (PK `UserId, SlotStartUtc`). Create and cancel run in a `BEGIN IMMEDIATE` transaction (`SqliteConnection.BeginTransaction(deferred: false)`); conflict, overlap and the 5-booking limit are checked under the write lock, and a PK violation is mapped to 409 as a backstop (never 500). Bookings connections set `PRAGMA busy_timeout=5000` (connection interceptor) so waiting writers use SQLite's fine-grained busy handler; this cut the US-005-AC3 test from ~27 s to ~6 s. `InitialBookings` (2026-11-28) was generated with dotnet-ef 9.0.9.
 - **Never regenerate a committed migration again.** From now on, schema changes always get a new migration (`dotnet ef migrations add <Name>`); committed migrations are not edited, removed or re-created.
 - Resetting the local database means deleting the local `spacepulse.db*` files yourself. Never do this to a shared or demo volume without agreement.
 
@@ -190,12 +205,14 @@ src/backend/
 ├─ Modules/
 │  ├─ SpacePulse.Modules.Identity/          users, sessions, login/logout/me (A1–A3), demo-user seed
 │  ├─ SpacePulse.Modules.Rooms/             room catalog + seed, R1
-│  └─ SpacePulse.Modules.DeviceIntegration/ device registry + seed, MQTT adapter, ingestion pipeline, D1
+│  ├─ SpacePulse.Modules.DeviceIntegration/ device registry + seed, MQTT adapter, ingestion pipeline, D1
+│  └─ SpacePulse.Modules.Bookings/          bookings + slot claims, R2, R3, B1–B4 (uses Rooms/Identity Contracts only)
 │     (each module: <Module>Module.cs entry point, Contracts/ (public), Application/, Domain/, Infrastructure/,
 │      plus Endpoints/ | Ingestion/ | Jobs/ as needed — everything except Contracts and the entry point is internal)
 └─ tests/
    ├─ SpacePulse.Architecture.Tests/
    ├─ SpacePulse.Modules.DeviceIntegration.Tests/
+   ├─ SpacePulse.Modules.Bookings.Tests/
    └─ SpacePulse.Api.Tests/
 ```
 

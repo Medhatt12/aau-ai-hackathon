@@ -3,7 +3,7 @@ import * as path from 'node:path';
 export const BASE_URL = process.env.SPACEPULSE_BASE_URL ?? 'http://localhost:8080';
 
 export interface DemoUser {
-  readonly key: 'emma' | 'felix';
+  readonly key: 'emma' | 'ben' | 'felix';
   readonly email: string;
   readonly displayName: string;
   readonly roleLabel: string;
@@ -16,6 +16,14 @@ export const EMMA: DemoUser = {
   displayName: 'Emma',
   roleLabel: 'Employee',
   passwordEnv: 'SPACEPULSE_DEMO_PASSWORD_EMMA',
+};
+
+export const BEN: DemoUser = {
+  key: 'ben',
+  email: process.env.SPACEPULSE_E2E_BEN_EMAIL ?? 'ben@spacepulse.local',
+  displayName: 'Ben',
+  roleLabel: 'Employee',
+  passwordEnv: 'SPACEPULSE_DEMO_PASSWORD_BEN',
 };
 
 export const FELIX: DemoUser = {
@@ -43,7 +51,9 @@ export function wrongPasswordFor(user: DemoUser): string {
 export const AUTH_DIR = path.join(__dirname, '..', '.auth');
 export const storageStateFor = (user: DemoUser): string => path.join(AUTH_DIR, `${user.key}.json`);
 
-export const EVIDENCE_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'quality', 'evidence', 'ITER-00');
+/** Evidence folder of the current QA iteration (override with SPACEPULSE_EVIDENCE_ITER, e.g. ITER-00). */
+export const EVIDENCE_ITER = process.env.SPACEPULSE_EVIDENCE_ITER ?? 'ITER-01';
+export const EVIDENCE_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'quality', 'evidence', EVIDENCE_ITER);
 
 /** Seed data (docs/architecture/seed-data.md): 7 rooms, 6 simulated devices. */
 export const SEEDED_ROOM_COUNT = 7;

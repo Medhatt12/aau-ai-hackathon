@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { axeScan } from '../support/axe';
 import { EMMA, FELIX, storageStateFor } from '../support/env';
 
@@ -61,7 +61,7 @@ test.describe('Emma', () => {
 
   test('axe: rooms + not permitted', async ({ page }) => {
     await page.goto('/rooms');
-    await expect(page.getByTestId('room-list')).toBeVisible();
+    await expect(page.getByTestId('result-summary')).toBeVisible();
     await axeScan(page, 'rooms-emma');
     await page.goto('/admin/devices');
     await expect(page.getByTestId('not-permitted')).toBeVisible();
@@ -72,9 +72,9 @@ test.describe('Emma', () => {
     page,
   }) => {
     await page.goto('/rooms');
-    await expect(page.getByTestId('room-list')).toBeVisible();
+    await expect(page.getByTestId('result-summary')).toBeVisible();
     // Spec §Focus: every route change (incl. initial load) focuses the page h1 (tabindex=-1).
-    await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Find a room' })).toBeFocused();
 
     // Skip link is the first tabbable element in document order (before brand, nav, Sign out).
     const firstTabbable = await page.evaluate(() => {
@@ -85,12 +85,12 @@ test.describe('Emma', () => {
     });
     expect(firstTabbable).toBe('Skip to main content');
 
-    // Keyboard only: from the h1, Tab onward. Rooms has no focusable content after the h1, so focus leaves the
-    // document once and then wraps to the top. The first element focused inside the page header area must be
+    // Keyboard only: from the h1, Tab onward through the page (ITER-01: search form + result cards), until focus
+    // leaves the document and wraps to the top. The first element focused inside the page header area must be
     // the skip link (never brand/nav/Sign out first).
     const skip = page.getByRole('link', { name: 'Skip to main content' });
     const stops: string[] = [];
-    for (let i = 0; i < 4 && !(await skip.evaluate((el) => el === document.activeElement)); i++) {
+    for (let i = 0; i < 80 && !(await skip.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press('Tab');
       stops.push(await page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 30) ?? 'null'));
     }

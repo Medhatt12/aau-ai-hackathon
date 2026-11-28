@@ -7,7 +7,7 @@ export const MAX_NARROW_HEADER_PX = 112;
  * UX-02 / UX-SH-12 / UX-SH-17 at narrow widths (< 640 px):
  * - header (banner landmark) height ≤ 112 px,
  * - row 1 = brand, user block, Sign out share one row (vertical centres overlap the brand's box),
- * - row 2 = nav row, starting below row 1; if the simulation pill is shown it is inside the nav row,
+ * - row 2 = nav row, starting below row 1; the simulation pill (if shown) is in <main>, not in the header (v1.3),
  * - "Sign out" button is a single line (height ≤ 48 px) and ≥ 44 × 44 px.
  * (Horizontal scroll is checked separately: expectNoHorizontalScroll.)
  */
@@ -43,13 +43,40 @@ export async function expectNarrowHeaderTwoRows(page: Page, opts: { pill: boolea
   expect(sb.height, 'Sign out target ≥ 44 px high').toBeGreaterThanOrEqual(44);
   expect(sb.width, 'Sign out target ≥ 44 px wide').toBeGreaterThanOrEqual(44);
 
+  // Shell spec v1.3 / UX-08 (ITER-01): below `sm` the SimulationPill moved out of the header nav row into a
+  // right-aligned strip at the top of <main> (`simulation-pill-narrow`). Header keeps no visible pill.
   const visiblePill = page.locator('[data-testid="simulation-pill"]:visible');
+  await expect(header.locator('[data-testid="simulation-pill"]:visible')).toHaveCount(0);
   if (opts.pill) {
     await expect(visiblePill).toHaveCount(1);
-    await expect(navRow.locator('[data-testid="simulation-pill"]')).toBeVisible();
+    await expect(page.getByRole('main').getByTestId('simulation-pill-narrow').getByTestId('simulation-pill')).toBeVisible();
   } else {
     await expect(visiblePill).toHaveCount(0);
   }
+}
+
+/**
+ * UX-08 / UXR-FEAT-002-c1 Q2 (narrow widths): role label never truncated (`scrollWidth ≤ clientWidth`),
+ * Sign out accessible name "Sign out", all main-nav links on one line (same top).
+ */
+export async function expectUx08Header(page: Page, roleLabel: string, navLabels: readonly string[]): Promise<void> {
+  const user = page.getByTestId('user-block');
+  const role = user.locator('span', { hasText: roleLabel }).last();
+  await expect(role).toHaveText(roleLabel);
+  const m = await role.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  expect(m.sw, `role "${roleLabel}" not truncated (scrollWidth ${m.sw} ≤ clientWidth ${m.cw})`).toBeLessThanOrEqual(m.cw);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const tops: number[] = [];
+  for (const label of navLabels) {
+    const box = await nav.getByRole('link', { name: label, exact: true }).boundingBox();
+    expect(box, `nav link ${label} rendered`).toBeTruthy();
+    tops.push(Math.round(box?.y ?? -1));
+    expect((box?.x ?? 0) + (box?.width ?? 0), `nav link ${label} inside viewport`).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
+  }
+  expect(new Set(tops).size, `nav links on one line (tops ${tops.join(', ')})`).toBe(1);
 }
 
 /** UX-SH-12 / spec §Responsive: no horizontal scroll (reflow at 320 px). Lists offending elements on failure. */

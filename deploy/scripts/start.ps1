@@ -3,6 +3,8 @@
 .SYNOPSIS
   Single start command for the SpacePulse stack: build, start and wait until healthy.
 .DESCRIPTION
+  - First runs deploy/scripts/check-image-pins.ps1 and aborts (exit 1) if any external
+    image is not pinned by @sha256 digest (SEC-REQ-24, SEC-T07-01).
   - Uses `--env-file <repo>/.env` when that file exists (create it once with
     deploy/scripts/new-env.ps1). The file is never read by this script; only its
     existence is checked. Otherwise the variables must be set in the process env.
@@ -13,7 +15,8 @@
 .PARAMETER TimeoutSeconds
   Health wait limit (default 90 s, US-001-AC1). Also bounds `podman-compose up -d`
   separately (image builds are not bounded); on expiry the current container
-  status is printed and the script exits 1.
+  status is printed and the script exits 1. A yellow warning is printed when the
+  start phase (`up` -> all healthy) exceeds the 90 s budget.
 .PARAMETER NoBuild
   Start from existing images: skip the image builds and do not force-recreate
   running containers (without -NoBuild, `up -d --force-recreate` is used so a
@@ -28,6 +31,16 @@ param(
     [string]$Compose = $env:SPACEPULSE_COMPOSE
 )
 $ErrorActionPreference = 'Stop'
+
+# SEC-T07-01: fail fast if any external image is not digest-pinned (SEC-REQ-24).
+# Output is captured (6>&1 = Write-Host stream) and shown only on failure.
+$pinOutput = & (Join-Path $PSScriptRoot 'check-image-pins.ps1') 6>&1
+if ($LASTEXITCODE -ne 0) {
+    $pinOutput | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    Write-Host 'Aborting start: base image(s) not pinned by @sha256 digest (see deploy/README.md, Base images).' -ForegroundColor Red
+    exit 1
+}
+Write-Host ($pinOutput | Select-Object -Last 1)
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $composeFile = Join-Path $repoRoot 'deploy' 'compose.yaml'
@@ -63,6 +76,7 @@ if (Test-Path -LiteralPath $envFile -PathType Leaf) {
 }
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
+$buildSeconds = 0.0
 if (-not $NoBuild) {
     # Build with podman directly instead of `up --build`: podman-compose 1.6.0 on
     # Windows treats an absolute "C:\..." build context as a git URL and silently
@@ -76,7 +90,11 @@ if (-not $NoBuild) {
             Write-Host ("Built localhost/spacepulse-{0}:dev in {1:N1} s" -f $svc, $bsw.Elapsed.TotalSeconds)
         }
     } finally { Pop-Location }
+    $buildSeconds = $sw.Elapsed.TotalSeconds
+    Write-Host ("Image builds took {0:N1} s (not part of the 90 s start budget, DEF-001)" -f $buildSeconds)
 }
+# DEF-001: the start budget (US-001-AC1) is measured from here (`up` -> all healthy).
+$startSw = [System.Diagnostics.Stopwatch]::StartNew()
 # `up -d` is bounded by -TimeoutSeconds (CR-11): it waits for each
 # `depends_on: service_healthy` in order and could otherwise hang forever.
 # ProcessStartInfo.ArgumentList quotes paths with spaces correctly; no output
@@ -102,9 +120,15 @@ if ($upProc.ExitCode -ne 0) { Write-Host "podman-compose up failed (exit $($upPr
 & (Join-Path $PSScriptRoot 'wait-healthy.ps1') -Project spacepulse -TimeoutSeconds $TimeoutSeconds
 $rc = $LASTEXITCODE
 $elapsed = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+$startElapsed = [math]::Round($startSw.Elapsed.TotalSeconds, 1)
+$timing = "start $startElapsed s, builds $([math]::Round($buildSeconds, 1)) s, total $elapsed s"
 if ($rc -eq 0) {
-    Write-Host "SpacePulse is up after $elapsed s: http://localhost:8080" -ForegroundColor Green
+    Write-Host "SpacePulse is up ($timing): http://localhost:8080" -ForegroundColor Green
 } else {
-    Write-Host "SpacePulse did not become healthy ($elapsed s). Inspect: podman ps -a; podman logs --tail 100 <name>" -ForegroundColor Red
+    Write-Host "SpacePulse did not become healthy ($timing). Inspect: podman ps -a; podman logs --tail 100 <name>" -ForegroundColor Red
+}
+# CR-T07-06: the 90 s start budget (US-001-AC1) covers `up` -> all healthy only.
+if ($startSw.Elapsed.TotalSeconds -gt 90) {
+    Write-Host "WARNING: start phase took $startElapsed s - exceeds the 90 s start budget (US-001-AC1)." -ForegroundColor Yellow
 }
 exit $rc

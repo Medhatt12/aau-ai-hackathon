@@ -32,8 +32,19 @@ npm start          # ng serve → http://localhost:4200
 ADR-0007 origin/CSRF check). Start the backend first; without it the app shows the
 "Can't reach SpacePulse" banner (no mock data is used).
 
-Routes: `/sign-in`, `/` (→ `/rooms`), `/rooms`, `/admin/devices` (FacilityManager; Employees see
-"Not permitted" in place), `**` (Page not found).
+Routes: `/sign-in`, `/` (→ `/rooms`), `/rooms` (Find a room: search, results, booking dialog;
+`?date=YYYY-MM-DD&start=HH:mm&end=HH:mm&people=n`), `/rooms/:roomId?date=` (room day schedule; FacilityManager
+cancel with reason), `/bookings` (My bookings: Upcoming / Past 7 days, cancel), `/admin/devices` (FacilityManager;
+Employees see "Not permitted" in place), `**` (Page not found).
+
+All times are shown and entered in **Europe/Vienna** (constant `ORG_TIME_ZONE` in
+`src/app/shared/time/org-time.ts`, `Intl`-based and DST-safe) regardless of the browser zone; requests use UTC
+(`…Z`). Client-side booking validation mirrors BR-003/004/005 for UX only — the API stays authoritative and its
+`detail` is shown verbatim for `booking.*` problem codes.
+
+CSP: no component `styles`, inline `<style>` or `[style]` bindings — use Tailwind classes; the few global rules
+(dialog backdrop/motion) live in `src/styles.css`. User text (titles, reasons, names) is rendered only via
+interpolation (SR-BKG-14).
 
 ## Test
 
@@ -66,10 +77,11 @@ location /health/ { proxy_pass http://backend:8080; }
 
 | Path | Purpose |
 |---|---|
-| `src/app/contracts/` | Typed mirror of `rest:spacepulse-api@v1` (A1–A3, R1, D1, ProblemDetails) |
+| `src/app/contracts/` | Typed mirror of `rest:spacepulse-api@v1` (A1–A3, R1–R3, B1–B4, D1, ProblemDetails) |
 | `src/app/core/auth/` | `AuthService` (session via A3, login/logout), route guards |
 | `src/app/core/http/` | API interceptor (JSON POST bodies, 401 → `/sign-in?returnUrl=`, ProblemDetails → `ApiError`) |
 | `src/app/core/connection/` | API reachability (`/health/live` ping) for the connection banner |
-| `src/app/features/` | Pages: sign-in, rooms, devices (10 s polling of D1), errors |
+| `src/app/features/` | Pages: sign-in, rooms (Find a room + BookingDialog, room schedule), bookings (My bookings + cancel dialog), devices (10 s polling of D1), errors |
 | `src/app/layout/` | App shell (skip link, header, nav, user block) and connection banner |
-| `src/app/shared/` | UI primitives (EvidenceBadge, ConnectionStatus, PageAlert, icons) and time formatting |
+| `src/app/shared/` | UI primitives (ModalDialog, EvidenceBadge, ConnectionStatus, PageAlert, icons, button classes) and time formatting (`org-time.ts`) |
+| `src/app/testing/` | Test providers/helpers and booking fixtures (seed rooms, contract-shaped bookings) |

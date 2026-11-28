@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { captureAtWidths } from '../support/evidence';
 import { EMMA, FELIX, SEEDED_DEVICE_COUNT, SEEDED_ROOM_COUNT, storageStateFor } from '../support/env';
 import { expectNarrowHeaderTwoRows, expectNoHorizontalScroll } from '../support/shell';
@@ -12,7 +12,10 @@ test.describe('Emma (Employee)', () => {
 
   test('rooms overview evidence (1280/360/320); UX-02 header ≤ 2 rows at 360/320', async ({ page }) => {
     await page.goto('/rooms');
-    await expect(page.getByTestId('room-list').getByRole('heading', { level: 2 })).toHaveCount(SEEDED_ROOM_COUNT);
+    // ITER-01: "Find a room" — default search lists every seeded room as available card or "Not available" row.
+    await expect(page.locator('[data-testid="room-card"] h3, [data-testid="unavailable-rooms"] li')).toHaveCount(
+      SEEDED_ROOM_COUNT,
+    );
     await captureAtWidths(
       page,
       'rooms-emma',

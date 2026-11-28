@@ -50,4 +50,11 @@ internal sealed class RoomQueries(RoomsDbContext db) : IRoomQueries
             .Select(r => new RoomDto(r.RoomId, r.Name, r.Capacity, r.Equipment))
             .ToList();
     }
+
+    public async Task<RoomDto?> FindAsync(string roomId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(roomId);
+        var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(r => r.RoomId == roomId, cancellationToken);
+        return room is null ? null : new RoomDto(room.RoomId, room.Name, room.Capacity, room.Equipment);
+    }
 }

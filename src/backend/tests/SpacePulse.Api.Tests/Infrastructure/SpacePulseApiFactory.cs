@@ -27,7 +27,6 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
     public static readonly TestUser Felix = new("felix@spacepulse.local", "Felix", "FacilityManager", "Felix-Test-Pass-3!");
 
     private static int clientCounter;
-    private readonly string databasePath = Path.Combine(Path.GetTempPath(), $"spacepulse-test-{Guid.NewGuid():N}.db");
 
     public FakeMqttConnectionState Mqtt { get; } = new();
 
@@ -36,8 +35,22 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
     /// <summary>Optional controllable clock (replaces <see cref="TimeProvider.System"/> for this host only).</summary>
     public TimeProvider? Time { get; init; }
 
+    /// <summary>SQLite file of this host (default: a fresh temp file). Reuse a path to simulate a backend restart.</summary>
+    public string DatabasePath { get; init; } = NewTempDatabasePath();
+
+    /// <summary>Keep the database file on dispose (restart tests delete it themselves).</summary>
+    public bool KeepDatabase { get; init; }
+
+    /// <summary>Additional demo users (<c>SpacePulse:DemoUsers:{3..}</c>), e.g. the 10 test-only users of US-005-AC3.</summary>
+    public IReadOnlyList<TestUser> ExtraUsers { get; init; } = [];
+
+    /// <summary>Extra configuration applied after the test defaults (wins over them).</summary>
+    public IReadOnlyDictionary<string, string?> Settings { get; init; } = new Dictionary<string, string?>();
+
     /// <summary>Raw connection string of this host's temp database (for test assertions on persisted state).</summary>
-    public string ConnectionString => $"Data Source={databasePath}";
+    public string ConnectionString => $"Data Source={DatabasePath}";
+
+    public static string NewTempDatabasePath() => Path.Combine(Path.GetTempPath(), $"spacepulse-test-{Guid.NewGuid():N}.db");
 
     /// <summary>Test-host-only endpoint that throws (SEC-07: unhandled exceptions → generic 500 problem).</summary>
     public const string ThrowingPath = "/__test/throw";
@@ -45,16 +58,25 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:SpacePulse", $"Data Source={databasePath}");
+        builder.UseSetting("ConnectionStrings:SpacePulse", ConnectionString);
         builder.UseSetting("SpacePulse:Security:AllowedOrigin", Origin);
         builder.UseSetting("SpacePulse:Mqtt:Enabled", "false");
-        var users = new[] { Emma, Ben, Felix };
+
+        // Per-user API budgets (SR-BKG-11) are effectively unlimited unless a test lowers them via Settings.
+        builder.UseSetting("SpacePulse:Security:UserWritePermitsPerMinute", "100000");
+        builder.UseSetting("SpacePulse:Security:UserReadPermitsPerMinute", "100000");
+        var users = new[] { Emma, Ben, Felix }.Concat(ExtraUsers).ToArray();
         for (var i = 0; i < users.Length; i++)
         {
             builder.UseSetting($"SpacePulse:DemoUsers:{i}:Email", users[i].Email);
             builder.UseSetting($"SpacePulse:DemoUsers:{i}:DisplayName", users[i].DisplayName);
             builder.UseSetting($"SpacePulse:DemoUsers:{i}:Role", users[i].Role);
             builder.UseSetting($"SpacePulse:DemoUsers:{i}:Password", users[i].Password);
+        }
+
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
         }
 
         builder.ConfigureTestServices(services =>
@@ -89,11 +111,21 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         SqliteConnection.ClearAllPools();
+        if (!KeepDatabase)
+        {
+            DeleteDatabase(DatabasePath);
+        }
+    }
+
+    /// <summary>Best-effort removal of a test database file and its WAL/SHM side files.</summary>
+    public static void DeleteDatabase(string path)
+    {
+        SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
         {
             try
             {
-                File.Delete(databasePath + suffix);
+                File.Delete(path + suffix);
             }
             catch (IOException)
             {

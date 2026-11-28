@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
 using SpacePulse.Api.Tests.Infrastructure;
 using Xunit;
@@ -56,37 +57,62 @@ public sealed class StartupValidationTests
         Assert.Contains("SpacePulse:Security:KnownProxyNetworks", error.Message, StringComparison.Ordinal);
     }
 
-    private static OptionsValidationException StartExpectingFailure(params (string Key, string Value)[] settings)
+    [Theory]
+    [InlineData("SpacePulse:Organization:TimeZone", "Mars/Olympus_Mons", "SpacePulse:Organization:TimeZone")]
+    [InlineData("SpacePulse:Organization:TimeZone", "", "SpacePulse:Organization:TimeZone")]
+    [InlineData("SpacePulse:Bookings:BookableFrom", "7am", "SpacePulse:Bookings:BookableFrom")]
+    [InlineData("SpacePulse:Bookings:BookableTo", "06:00", "SpacePulse:Bookings:BookableFrom must be before BookableTo")]
+    [InlineData("SpacePulse:Bookings:BookableTo", "21:50", "15-minute boundaries")]
+    [InlineData("SpacePulse:Timers:CheckInLeadSeconds", "0", "CheckInLeadSeconds")]
+    [InlineData("SpacePulse:Timers:GracePeriodSeconds", "3601", "GracePeriodSeconds")]
+    [InlineData("SpacePulse:Security:UserWritePermitsPerMinute", "0", "SpacePulse:Security:UserWritePermitsPerMinute")]
+    public void Host_fails_to_start_when_booking_options_are_invalid(string key, string value, string expectedFragment)
     {
-        // WebApplicationFactory occasionally surfaces a failed start as ObjectDisposedException (DeferredHost race);
-        // retry a few times to observe the real cause. Every attempt must fail to start.
-        Exception? last = null;
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            using var factory = new SpacePulseApiFactory();
-            using var configured = factory.WithWebHostBuilder(builder =>
-            {
-                foreach (var (key, value) in settings)
-                {
-                    builder.UseSetting(key, value);
-                }
-            });
+        var error = StartExpectingFailure((key, value));
 
-            last = Assert.ThrowsAny<Exception>(() => configured.CreateClient());
-            if (FindValidationException(last) is { } validation)
-            {
-                return validation;
-            }
-        }
-
-        throw new Xunit.Sdk.XunitException($"Expected OptionsValidationException, got {last}");
+        Assert.Contains(expectedFragment, error.Message, StringComparison.Ordinal);
     }
 
-    private static OptionsValidationException? FindValidationException(Exception? exception) => exception switch
+    [Fact]
+    public void Host_starts_and_runs_startup_validation_when_configuration_is_valid()
     {
-        null => null,
-        OptionsValidationException validation => validation,
-        AggregateException aggregate => aggregate.InnerExceptions.Select(FindValidationException).FirstOrDefault(e => e is not null),
-        _ => FindValidationException(exception.InnerException),
-    };
+        var probe = new StartupValidationProbe();
+        using var factory = new SpacePulseApiFactory();
+        using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(probe.Install));
+
+        using var client = configured.CreateClient();
+
+        Assert.True(probe.ValidateCalls > 0);
+        Assert.Null(probe.Failure);
+    }
+
+    private static OptionsValidationException StartExpectingFailure(params (string Key, string Value)[] settings)
+    {
+        // DEF-006: Program runs on WebApplicationFactory's entry-point thread; when app.RunAsync() fails it disposes the host,
+        // so DeferredHost.StartAsync on this thread may report ObjectDisposedException instead of the cause. The probe records
+        // the exception thrown by the host's real startup validator (ValidateOnStart) before that disposal → no retries needed.
+        var probe = new StartupValidationProbe();
+        using var factory = new SpacePulseApiFactory();
+        using var configured = factory.WithWebHostBuilder(builder =>
+        {
+            foreach (var (key, value) in settings)
+            {
+                builder.UseSetting(key, value);
+            }
+
+            builder.ConfigureTestServices(probe.Install);
+        });
+
+        // The host must refuse to start ...
+        var startError = Assert.ThrowsAny<Exception>(() => configured.CreateClient());
+
+        // ... because startup options validation failed (not for any other reason).
+        Assert.True(probe.ValidateCalls > 0, $"Host failed before running startup validation: {startError}");
+        var validation = probe.Failure
+            ?? throw new Xunit.Sdk.XunitException($"Startup validation passed; host failed for another reason: {startError}");
+        Assert.True(
+            StartupValidationProbe.Find(startError) is not null || startError is ObjectDisposedException,
+            $"Unexpected host start error: {startError}");
+        return validation;
+    }
 }

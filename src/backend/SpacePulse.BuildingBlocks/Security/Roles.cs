@@ -19,6 +19,18 @@ public static class Policies
     public const string FacilityManager = "FacilityManager";
 }
 
+/// <summary>
+/// Per-user rate-limiter policy names registered by the host (SR-BKG-11, partition = <c>userId</c> claim).
+/// </summary>
+public static class RateLimitPolicies
+{
+    /// <summary>State-changing API calls (B1, B4; later B5/B6) — combined budget per user.</summary>
+    public const string UserWrite = "user-write";
+
+    /// <summary>Read API calls (R2, R3, B2, B3) — budget per user.</summary>
+    public const string UserRead = "user-read";
+}
+
 /// <summary>Claim types issued in the session cookie (no names/emails in claims).</summary>
 public static class SpacePulseClaimTypes
 {

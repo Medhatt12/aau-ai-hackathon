@@ -33,3 +33,13 @@ export function problem(status: number, code: string, detail?: string): Record<s
 export function ignoreHealthPings(http: HttpTestingController): void {
   http.match('/health/live').forEach((req) => req.flush('Healthy'));
 }
+
+/**
+ * Flushes the single live request for `url`. Requests cancelled by `forkJoin` when a sibling failed stay in
+ * the controller's list, so `expectOne` would see them too.
+ */
+export function flushLive(http: HttpTestingController, url: string, body: unknown): void {
+  const live = http.match(url).filter((req) => !req.cancelled);
+  if (live.length !== 1) throw new Error(`Expected one live request for ${url}, found ${live.length}`);
+  live[0].flush(body as object);
+}

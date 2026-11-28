@@ -6,15 +6,16 @@ Status: **full stack** (ITER-00-T05b): `broker` → `backend` → `frontend` (ng
 | Path | Purpose |
 |---|---|
 | `compose.yaml` | Compose project `spacepulse`: services `broker`, `backend`, `frontend`, `simulator`; volumes `broker-data`, `backend-data`; network `spacepulse` (fixed subnet `10.89.10.0/24`) |
-| `backend.Containerfile` | .NET 10 SDK → `aspnet:10.0`, `restore --locked-mode`, runs as `$APP_UID`, SQLite on `/data` |
-| `frontend.Containerfile` | `node:24.22.3-slim` (`npm ci`, `ng build`) → `nginx-unprivileged:1.29.8-alpine` (digest-pinned), port 8080 |
-| `simulator.Containerfile` | `python:3.14-slim`, uid 10001, schemas copied to `/app/schemas` |
+| `backend.Containerfile` | .NET 10 SDK → `aspnet:10.0` (both digest-pinned), `restore --locked-mode`, runs as `$APP_UID`, SQLite on `/data` |
+| `frontend.Containerfile` | `node:24.22.3-slim` (`npm ci`, `ng build`) → `nginx-unprivileged:1.29.8-alpine` (both digest-pinned), port 8080 |
+| `simulator.Containerfile` | `python:3.14-slim` (digest-pinned), uid 10001, schemas copied to `/app/schemas` |
 | `nginx/default.conf.template` | SPA fallback + reverse proxy (`/api/`, `/hubs/` WebSocket, exactly `/health/live` + `/health/ready`) and security headers; rendered at container start (resolver from `/etc/resolv.conf`) |
 | `mosquitto/mosquitto.conf` | Broker config: listener 1883, `allow_anonymous false`, `use_username_as_clientid true`, passwd/acl from `/mosquitto/generated`, persistence, stdout logging, limits |
 | `mosquitto/acl.template` | ACL (no secrets): device `%u` patterns, `spacepulse-backend`, `spacepulse-health` (`$SYS/broker/uptime` read only) |
 | `mosquitto/devices.txt` | MQTT device users (= deviceIds from [seed-data.md](../docs/architecture/seed-data.md)) |
 | `mosquitto/generate-credentials.sh` | Broker entrypoint: builds `passwd` + `acl` **inside the container** on a tmpfs, fails fast on any empty password, then `exec mosquitto` |
-| `scripts/start.(ps1\|sh)` | **Single start command**: build images, `up -d`, wait until all 4 containers are healthy (90 s), print the URL |
+| `scripts/start.(ps1\|sh)` | **Single start command**: check image pins, build images, `up -d`, wait until all 4 containers are healthy (90 s), print the URL |
+| `scripts/check-image-pins.(ps1\|sh)` | Fails (exit 1) if any external image in `deploy/*.Containerfile` (`FROM`, `ARG *_IMAGE=`, `COPY --from=`) or `compose.yaml` (`image:`) lacks `@sha256:<digest>` (SEC-REQ-24); run first by `start` |
 | `scripts/stop.(ps1\|sh)` | `down` (keeps volumes; `-Volumes` / `-v` deletes them) |
 | `scripts/new-env.(ps1\|sh)` | Create `.env` from `.env.example` with random 32-char passwords (never printed) |
 | `scripts/wait-healthy.(ps1\|sh)` | Poll container health (and optional URLs) until healthy or timeout (default 90 s) |
@@ -75,7 +76,25 @@ sh deploy/scripts/stop.sh [-v]
 
 Measured (Podman 5.4.2, WSL, 4 CPU): cold image builds backend ≈ 5 min, frontend ≈ 3 min, simulator ≈ 2 min;
 `start.ps1 -NoBuild` from `down` to all-healthy 49–77 s; `start.ps1` with warm layer cache 160–170 s when backend
-sources changed (rebuild of the publish layer).
+sources changed (rebuild of the publish layer). 2026-11-28 (ITER-01-T07): `start.ps1` = builds 71.3 s (backend
+13.7 s cached, simulator 6.5 s, frontend 51.0 s) + start 49.7 s; `start.ps1 -NoBuild` after `stop` = start 61.9 s.
+
+`start.ps1` and `start.sh` print the two phases separately: `SpacePulse is up (start X s, builds Y s, total Z s)`. The
+90 s start budget (US-001-AC1) applies to **start** only (`up` → all healthy); image builds are not bounded. If the start
+phase exceeds 90 s, a yellow `WARNING` line is printed (the exit code stays 0 when the stack is healthy).
+
+### Demo path (DEF-001)
+
+A start **with** a rebuild exceeds 90 s whenever sources changed (backend publish layer alone ≈ 2 min, cold builds
+several minutes). Never build during the demo slot:
+
+1. **Before the demo** (≥ 15 min ahead, on the demo laptop, network available):
+   `pwsh deploy/scripts/start.ps1` — builds all images, starts and checks health. Optionally run the smoke checks
+   (section 3, *not* `acl-smoke` if others are using the stack), then `pwsh deploy/scripts/stop.ps1` (volumes kept).
+2. **Demo start:** `pwsh deploy/scripts/start.ps1 -NoBuild` (sh: `--no-build`) — uses the pre-built images,
+   measured 49–77 s to all-healthy. Base images are digest-pinned and already local, so nothing is pulled.
+3. Leaving the stack running from step 1 is equally fine; a running stack needs no start at all.
+4. If a code change must go in after step 1, rebuild and verify it *outside* the demo slot (repeat step 1).
 
 ## 3. Smoke checks
 
@@ -115,18 +134,41 @@ If a `spacepulse_spacepulse` network from an older version exists with a differe
   and sets `X-Forwarded-Proto`. The backend runs with `SpacePulse__Security__TrustForwardedHeaders=true` and trusts
   them only from `SpacePulse__Security__KnownProxyNetworks__0=10.89.10.0/24` — keep it equal to the network subnet.
 - nginx passes `Host` and the browser `Origin` unchanged (backend CSRF check against `AllowedOrigin`). Headers:
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`,
-  `Content-Security-Policy: frame-ancestors 'none'` (kept minimal so Angular works). Under `/health` only `live` and
-  `ready` are proxied. All `proxy_set_header` lines are at server level (nginx drops inherited ones if a location sets any).
-- All containers run non-root with `cap_drop: [ALL]` and `no-new-privileges`; broker and simulator also `read_only`.
-  The broker tmpfs uses the Podman option `U` (chown to the container user on every start) — without it the tmpfs comes
-  back root-owned after `podman start` and the broker crash-loops. Podman-specific (Docker rejects `U`).
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` and a strict same-origin
+  CSP (SEC-REQ-22 / SEC-08): `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self';
+  img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`.
+  No `'unsafe-inline'` is needed: the production build disables critical-CSS inlining
+  (`src/frontend/angular.json` → `optimization.styles.inlineCritical: false`; otherwise index.html gets an inline
+  `onload` handler), the app has no component styles (no injected `<style>`), and CSSOM writes
+  (`element.style.setProperty`) are not subject to CSP. `connect-src 'self'` covers same-origin `ws:`/`wss:` (CSP
+  Level 3) for SignalR. **Frontend rule (CR-T07-02):** no component `styles`/`styleUrl(s)` (Angular would inject
+  `<style>` tags at runtime) and no static `style="…"` attributes or `[attr.style]` bindings (inline style attributes
+  are blocked too); use CSS classes from the global stylesheet or `[style.prop]` / `[ngStyle]` bindings (CSSOM, allowed).
+  If that is ever unavoidable, add a nonce (`ngCspNonce`) rather than `style-src 'unsafe-inline'`.
+  `tests/e2e/api-checks.ps1` asserts the CSP header (`script-src 'self'`, `object-src 'none'`, no `unsafe-`) on `/` and
+  on the proxied `/api/v1/auth/me`. Under `/health` only
+  `live` and `ready` are proxied. All `proxy_set_header` lines are at server level (nginx drops inherited ones if a
+  location sets any).
+- All containers run non-root with `cap_drop: [ALL]` and `no-new-privileges`; broker, simulator and frontend also
+  `read_only` (SEC-10). Frontend tmpfs: `/etc/nginx/conf.d` (entrypoint renders the template there),
+  `/var/cache/nginx`, `/tmp` (pid + proxy temp files), all mounted `noexec` (plus Podman's default `nosuid,nodev`);
+  `/var/run` is not written by nginx-unprivileged. The stock `50x.html` is removed from the frontend image.
+  The broker and frontend tmpfs use the Podman option `U` (chown to the container user on every start) — without it the
+  tmpfs comes back root-owned after `podman start` and the non-root process fails. Podman-specific (Docker rejects `U`).
 - MQTT broker port is published on **127.0.0.1 only**. For the E84 kit on the *isolated* demo LAN set
   `MQTT_HOST_BIND=0.0.0.0` and recreate — plain MQTT, accepted demo risk (DEC-012); rotate device passwords afterwards.
 - Limitation: secrets are container environment variables, visible via `podman inspect` to the local Podman user.
   Podman secrets are the upgrade path.
-- Base images: mosquitto and nginx pinned by digest; `node:24.22.3-slim` exact; `dotnet/sdk:10.0`, `aspnet:10.0`,
-  `python:3.14-slim` are floating minor tags (pin digests before release, SEC-REQ-24).
+- Base images (SEC-REQ-24 / SEC-09): every external image is pinned as `tag@sha256:<multi-arch index digest>`
+  (resolved 2026-11-28 with `podman manifest inspect`): mosquitto 2.1.4, nginx-unprivileged 1.29.8-alpine,
+  node 24.22.3-slim, dotnet sdk 10.0.404 / aspnet 10.0.15, python 3.14.10-slim. The tag is informational; the digest
+  wins. To update: `podman pull <image:tag>`, `podman image inspect --format '{{json .RepoDigests}}' <image:tag>`,
+  pick the digest for which `podman manifest inspect <repo>@<digest>` shows a `manifests` list, update the file and
+  rebuild. `localhost/spacepulse-*:dev` are locally built, not pulled. No exceptions. **Enforced** by
+  `deploy/scripts/check-image-pins.ps1` (sh: `check-image-pins.sh`), which `start` runs first and which aborts the
+  start (exit 1) listing every `UNPINNED`/`UNRESOLVED` reference. Run it standalone after editing any image reference:
+  `pwsh deploy/scripts/check-image-pins.ps1` (optionally `-Path <file>…`). A `FROM ${X_IMAGE}` is accepted only if
+  `ARG X_IMAGE=<pinned default>` exists; `--build-arg` overrides at build time are not checked.
 - Adding a device: `docs/architecture/seed-data.md`, `mosquitto/devices.txt`, `compose.yaml` (`x-device-passwords`),
   `.env.example`, `scripts/start.*` (required list), then re-run `new-env` and recreate the stack.
 

@@ -1,6 +1,7 @@
 /**
  * Hand-written mirror of contract `rest:spacepulse-api@v1`
- * (docs/architecture/contracts/rest-api-v1.md). Only the resources consumed in ITER-00 are modelled.
+ * (docs/architecture/contracts/rest-api-v1.md, revision ITER-01-A1). Only the resources consumed by the
+ * SPA are modelled (ITER-00: A1–A3, R1, D1; ITER-01: R2, R3, B1, B2, B4).
  * Do not add fields that are not in the contract.
  */
 
@@ -16,6 +17,18 @@ export const ApiPaths = {
   me: `${API_BASE}/auth/me`,
   /** R1 `GET /rooms` */
   rooms: `${API_BASE}/rooms`,
+  /** R2 `GET /rooms/availability?startUtc=&endUtc=&attendees=` */
+  availability: `${API_BASE}/rooms/availability`,
+  /** R3 `GET /rooms/{roomId}/schedule?fromUtc=&toUtc=` */
+  schedule: (roomId: string): string => `${API_BASE}/rooms/${encodeURIComponent(roomId)}/schedule`,
+  /** B1 `POST /bookings` */
+  bookings: `${API_BASE}/bookings`,
+  /** B2 `GET /bookings/mine?fromUtc=&toUtc=` */
+  bookingsMine: `${API_BASE}/bookings/mine`,
+  /** B3 `GET /bookings/{id}` */
+  booking: (bookingId: string): string => `${API_BASE}/bookings/${encodeURIComponent(bookingId)}`,
+  /** B4 `POST /bookings/{id}/cancel` */
+  cancelBooking: (bookingId: string): string => `${API_BASE}/bookings/${encodeURIComponent(bookingId)}/cancel`,
   /** D1 `GET /devices` (FacilityManager) */
   devices: `${API_BASE}/devices`,
 } as const;
@@ -62,6 +75,59 @@ export interface Device {
   readonly softwareVersion?: string;
 }
 
+/** `Booking.status` — derived on read (active with `endUtc ≤ now` ⇒ `Completed`). */
+export type BookingStatus = 'Confirmed' | 'CheckedIn' | 'Cancelled' | 'AutoReleased' | 'ReleasedEarly' | 'Completed';
+
+export type BookingFlag = 'UnconfirmedSensorUnknown';
+
+/** `ScheduleItem` (R3). `bookingId`/`title`/`bookerDisplayName` are omitted (not null) unless caller is booker or FM. */
+export interface ScheduleItem {
+  readonly bookingId?: string;
+  readonly startUtc: string;
+  readonly endUtc: string;
+  readonly status: BookingStatus;
+  readonly title?: string;
+  readonly bookerDisplayName?: string;
+  /** Caller is the booker (ITER-01-A1); always present. */
+  readonly isOwn: boolean;
+}
+
+/** `Booking` (B1–B4) — full contract shape; the ITER-01 UI reads only a subset. */
+export interface Booking {
+  readonly bookingId: string;
+  readonly roomId: string;
+  readonly startUtc: string;
+  readonly endUtc: string;
+  readonly effectiveEndUtc: string;
+  readonly attendees: number;
+  readonly title: string | null;
+  readonly status: BookingStatus;
+  readonly flags: readonly string[];
+  readonly checkIn: { readonly atUtc: string; readonly method: 'Manual' | 'Presence' } | null;
+  readonly ghost: {
+    readonly classification: 'Verified' | 'Unverified' | 'Overturned';
+    readonly evaluatedAtUtc: string;
+  } | null;
+  readonly checkInWindow: { readonly opensAtUtc: string; readonly graceExpiresAtUtc: string };
+  readonly releaseRewardEligible: boolean | null;
+  readonly cancelReason: string | null;
+  readonly createdAtUtc: string;
+}
+
+/** B1 request body. `title` optional (≤ 100 chars) — omitted when empty. */
+export interface CreateBookingRequest {
+  readonly roomId: string;
+  readonly startUtc: string;
+  readonly endUtc: string;
+  readonly attendees: number;
+  readonly title?: string;
+}
+
+/** B4 request body. `reason` (≤ 200 chars) required when a FacilityManager cancels another user's booking. */
+export interface CancelBookingRequest {
+  readonly reason?: string;
+}
+
 /** RFC 9457 ProblemDetails (§3). */
 export interface ProblemDetails {
   readonly type?: string;
@@ -73,7 +139,7 @@ export interface ProblemDetails {
   readonly errors?: Readonly<Record<string, readonly string[]>>;
 }
 
-/** Problem codes referenced by the SPA in ITER-00 (§3). */
+/** Problem codes referenced by the SPA (§3). */
 export type ProblemCode =
   | 'auth.required'
   | 'auth.invalid-credentials'
@@ -81,6 +147,21 @@ export type ProblemCode =
   | 'auth.rate-limited'
   | 'request.origin-invalid'
   | 'request.json-required'
+  | 'request.rate-limited'
+  | 'request.too-large'
   | 'validation.failed'
   | 'resource.not-found'
-  | 'server.error';
+  | 'server.error'
+  | 'booking.misaligned'
+  | 'booking.duration-out-of-range'
+  | 'booking.start-in-past'
+  | 'booking.outside-horizon'
+  | 'booking.outside-bookable-hours'
+  | 'booking.capacity-exceeded'
+  | 'booking.cancel-reason-required'
+  | 'booking.room-conflict'
+  | 'booking.user-overlap'
+  | 'booking.limit-reached'
+  | 'booking.invalid-state'
+  | 'booking.check-in-not-open'
+  | 'booking.check-in-closed';

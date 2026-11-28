@@ -604,7 +604,17 @@
         "type": "Project",
         "dependencies": {
           "SpacePulse.BuildingBlocks": "[1.0.0, )",
+          "SpacePulse.Modules.Bookings": "[1.0.0, )",
           "SpacePulse.Modules.DeviceIntegration": "[1.0.0, )",
+          "SpacePulse.Modules.Identity": "[1.0.0, )",
+          "SpacePulse.Modules.Rooms": "[1.0.0, )"
+        }
+      },
+      "spacepulse.modules.bookings": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )",
+          "SpacePulse.BuildingBlocks": "[1.0.0, )",
           "SpacePulse.Modules.Identity": "[1.0.0, )",
           "SpacePulse.Modules.Rooms": "[1.0.0, )"
         }

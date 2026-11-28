@@ -1,4 +1,5 @@
-import { expect, request, test } from '@playwright/test';
+import { request } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { axeScan } from '../support/axe';
 import { captureAtWidths } from '../support/evidence';
 import { BASE_URL, EMMA, passwordOf, SEEDED_ROOM_COUNT, wrongPasswordFor } from '../support/env';
@@ -83,16 +84,18 @@ test('US-002-AC1 + AC5: Emma signs in, sees name/role and 7 rooms within 2 s; si
   const userBlock = page.getByTestId('user-block');
   await expect(userBlock).toContainText(EMMA.displayName, { timeout: 2_000 });
   await expect(userBlock).toContainText(EMMA.roleLabel, { timeout: 2_000 });
-  const roomNames = page.getByTestId('room-list').getByRole('heading', { level: 2 });
+  // ITER-01 (FEAT-002, room-discovery spec v2): /rooms is "Find a room"; the initial default search lists every
+  // seeded room either under "Available rooms" (cards) or "Not available for this time" (people = 1 → none too small).
+  const roomNames = page.locator('[data-testid="room-card"] h3, [data-testid="unavailable-rooms"] li');
   await expect(roomNames).toHaveCount(SEEDED_ROOM_COUNT, { timeout: 2_000 });
   const elapsedMs = Date.now() - started;
   test.info().annotations.push({ type: 'US-002-AC1 sign-in → rooms + shell (ms)', description: String(elapsedMs) });
   expect(elapsedMs, 'sign-in to room overview incl. name, role and room list').toBeLessThanOrEqual(2_000);
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeVisible();
-  await expect(page).toHaveTitle('Rooms — SpacePulse');
-  // Every room card shows name + capacity (read-only list, no availability).
-  await expect(page.getByTestId('room-list').locator('p', { hasText: /Capacity \d+/ })).toHaveCount(SEEDED_ROOM_COUNT);
+  await expect(page.getByRole('heading', { level: 1, name: 'Find a room' })).toBeVisible();
+  await expect(page).toHaveTitle('Find a room — SpacePulse');
+  // Every room is shown with its capacity; no live status ("Free") on this page in ITER-01.
+  await expect(page.locator('main').getByText(/Capacity \d+/)).toHaveCount(SEEDED_ROOM_COUNT);
   await expect(page.getByText('Free', { exact: true })).toHaveCount(0);
 
   // Capture the session cookie before signing out.

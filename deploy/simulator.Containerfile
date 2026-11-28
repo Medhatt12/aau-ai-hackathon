@@ -1,6 +1,8 @@
 # SpacePulse device simulator (Python). Build context: repository root (see .containerignore).
 #   podman build -f deploy/simulator.Containerfile -t localhost/spacepulse-simulator:dev .
-ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim
+# Pinned by multi-arch index digest (SEC-REQ-24 / SEC-09; resolved 2026-11-28 via
+# `podman manifest inspect`): Python 3.14.10 (Debian slim).
+ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 FROM ${PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

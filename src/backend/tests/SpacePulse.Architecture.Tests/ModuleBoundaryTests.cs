@@ -2,6 +2,7 @@ using System.Reflection;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using NetArchTest.Rules;
+using SpacePulse.Modules.Bookings;
 using SpacePulse.Modules.DeviceIntegration;
 using SpacePulse.Modules.Identity;
 using SpacePulse.Modules.Rooms;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace SpacePulse.Architecture.Tests;
 
-/// <summary>Module boundary rules (guidelines §2/§3, ADR-0003).</summary>
+/// <summary>Module boundary rules (guidelines §2/§3, ADR-0003, feat-002 design §1).</summary>
 public sealed class ModuleBoundaryTests
 {
     private static readonly (string Name, Assembly Assembly)[] Modules =
@@ -17,7 +18,17 @@ public sealed class ModuleBoundaryTests
         ("Identity", typeof(IdentityModule).Assembly),
         ("Rooms", typeof(RoomsModule).Assembly),
         ("DeviceIntegration", typeof(DeviceIntegrationModule).Assembly),
+        ("Bookings", typeof(BookingsModule).Assembly),
     ];
+
+    /// <summary>Allowed cross-module arrows (feat-002 design §1): only to the target's <c>Contracts</c>. All other modules: none.</summary>
+    private static readonly Dictionary<string, string[]> AllowedArrows = new(StringComparer.Ordinal)
+    {
+        ["Bookings"] = ["Rooms", "Identity"],
+    };
+
+    /// <summary>Internal sub-namespaces (NetArchTest matches namespace prefixes, so they are listed explicitly).</summary>
+    private static readonly string[] InternalNamespaces = ["Domain", "Application", "Infrastructure", "Endpoints", "Jobs", "Ingestion"];
 
     public static TheoryData<string> ModuleNames() => new(Modules.Select(m => m.Name));
 
@@ -36,14 +47,62 @@ public sealed class ModuleBoundaryTests
 
     [Theory]
     [MemberData(nameof(ModuleNames))]
-    public void Module_does_not_reference_other_modules_internals(string module)
+    public void Rule_A_module_depends_on_no_module_outside_its_allowed_arrows(string module)
     {
-        var others = Modules.Where(m => m.Name != module).Select(m => $"SpacePulse.Modules.{m.Name}").ToArray();
+        var allowed = AllowedArrows.GetValueOrDefault(module, []);
+        var forbidden = Modules
+            .Where(m => m.Name != module && !allowed.Contains(m.Name))
+            .Select(m => $"SpacePulse.Modules.{m.Name}")
+            .ToArray();
 
-        // ITER-00 has no cross-module arrows yet: a module may not depend on any other module (not even Contracts).
-        var result = Types.InAssembly(AssemblyOf(module)).ShouldNot().HaveDependencyOnAny(others).GetResult();
+        var result = Types.InAssembly(AssemblyOf(module)).ShouldNot().HaveDependencyOnAny(forbidden).GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    [Theory]
+    [MemberData(nameof(ModuleNames))]
+    public void Rule_B_allowed_arrows_reach_only_the_target_contracts(string module)
+    {
+        var internals = AllowedArrows.GetValueOrDefault(module, [])
+            .SelectMany(target => InternalNamespaces.Select(ns => $"SpacePulse.Modules.{target}.{ns}"))
+            .ToArray();
+        if (internals.Length == 0)
+        {
+            return;
+        }
+
+        var result = Types.InAssembly(AssemblyOf(module)).ShouldNot().HaveDependencyOnAny(internals).GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    [Fact]
+    public void Rooms_and_identity_do_not_depend_on_bookings()
+    {
+        foreach (var module in new[] { "Rooms", "Identity" })
+        {
+            var result = Types.InAssembly(AssemblyOf(module)).ShouldNot().HaveDependencyOnAny("SpacePulse.Modules.Bookings").GetResult();
+            Assert.True(result.IsSuccessful, Describe(result));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ModuleNames))]
+    public void SR_BKG_19_modules_use_no_raw_sql_string_apis(string module)
+    {
+        var forbidden = new[] { "FromSqlRaw", "ExecuteSqlRaw", "ExecuteSqlRawAsync", "SqlQueryRaw" };
+        using var definition = AssemblyDefinition.ReadAssembly(AssemblyOf(module).Location);
+        var offenders = definition.MainModule.GetTypes()
+            .SelectMany(t => t.Methods)
+            .Where(m => m.HasBody)
+            .SelectMany(m => m.Body.Instructions
+                .Where(i => (i.OpCode == OpCodes.Call || i.OpCode == OpCodes.Callvirt) && i.Operand is MethodReference r && forbidden.Contains(r.Name))
+                .Select(_ => m.FullName))
+            .Distinct()
+            .ToList();
+
+        Assert.Empty(offenders);
     }
 
     [Theory]

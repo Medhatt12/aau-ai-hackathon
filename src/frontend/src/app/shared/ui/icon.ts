@@ -18,8 +18,43 @@ type Shape =
     };
 
 const circle10: Shape = { t: 'circle', cx: 12, cy: 12, r: 10 };
+const calendarBase: readonly Shape[] = [
+  { t: 'path', d: 'M8 2v4' },
+  { t: 'path', d: 'M16 2v4' },
+  { t: 'rect', x: 3, y: 4, w: 18, h: 18, rx: 2 },
+  { t: 'path', d: 'M3 10h18' },
+];
 
 const ICONS = {
+  calendar: [...calendarBase],
+  'calendar-check': [...calendarBase, { t: 'path', d: 'm9 16 2 2 4-4' }],
+  'calendar-x': [...calendarBase, { t: 'path', d: 'm14 14-4 4' }, { t: 'path', d: 'm10 14 4 4' }],
+  lock: [
+    { t: 'rect', x: 3, y: 11, w: 18, h: 11, rx: 2 },
+    { t: 'path', d: 'M7 11V7a5 5 0 0 1 10 0v4' },
+  ],
+  user: [
+    { t: 'path', d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' },
+    { t: 'circle', cx: 12, cy: 7, r: 4 },
+  ],
+  check: [{ t: 'path', d: 'M20 6 9 17l-5-5' }],
+  'timer-off': [
+    { t: 'path', d: 'M10 2h4' },
+    { t: 'path', d: 'M4.6 11a8 8 0 0 0 1.7 8.7 8 8 0 0 0 8.7 1.7' },
+    { t: 'path', d: 'M7.4 7.4a8 8 0 0 1 10.3 1 8 8 0 0 1 .9 10.2' },
+    { t: 'path', d: 'm2 2 20 20' },
+    { t: 'path', d: 'M12 12v-2' },
+  ],
+  'arrow-left': [
+    { t: 'path', d: 'm12 19-7-7 7-7' },
+    { t: 'path', d: 'M19 12H5' },
+  ],
+  'chevron-left': [{ t: 'path', d: 'm15 18-6-6 6-6' }],
+  'chevron-right': [{ t: 'path', d: 'm9 18 6-6-6-6' }],
+  x: [
+    { t: 'path', d: 'M18 6 6 18' },
+    { t: 'path', d: 'm6 6 12 12' },
+  ],
   'circle-alert': [circle10, { t: 'path', d: 'M12 8v4' }, { t: 'path', d: 'M12 16h.01' }],
   info: [circle10, { t: 'path', d: 'M12 16v-4' }, { t: 'path', d: 'M12 8h.01' }],
   'circle-check': [circle10, { t: 'path', d: 'm9 12 2 2 4-4' }],

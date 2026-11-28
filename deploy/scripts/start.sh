@@ -1,11 +1,15 @@
 #!/bin/sh
 # Single start command for the SpacePulse stack: build, start, wait until healthy.
+# - First runs deploy/scripts/check-image-pins.sh (abort if an external image is not
+#   digest-pinned, SEC-REQ-24).
 # - Uses --env-file <repo>/.env if that file exists (only its existence is checked;
 #   create it once with deploy/scripts/new-env.sh). Otherwise the process env must
 #   hold every required secret (checked below, values never printed).
 # - `build`, then `up -d --force-recreate` (plain `up -d` with --no-build; DEF-002)
 #   bounded by START_TIMEOUT (on expiry: status + exit 1),
 #   then deploy/scripts/wait-healthy.sh (never `up --wait`, ADR-0002).
+# - Prints `start X s, builds Y s, total Z s`; the 90 s budget (US-001-AC1) applies
+#   to `start` (`up` -> all healthy) only; a warning is printed when it is exceeded.
 # Usage: sh deploy/scripts/start.sh [--no-build]
 # Env: COMPOSE (default podman-compose), START_TIMEOUT (default 90; bounds `up -d`
 #      and, separately, the health wait)
@@ -21,6 +25,14 @@ build="--build"
 # DEF-002: after a build, `up -d` would keep running containers on the old image.
 recreate="--force-recreate"
 if [ "${1:-}" = "--no-build" ]; then build=""; recreate=""; fi
+
+# SEC-T07-01: fail fast if any external image is not digest-pinned (SEC-REQ-24).
+if ! pin_out=$(sh "$script_dir/check-image-pins.sh" 2>&1); then
+  printf '%s\n' "$pin_out" >&2
+  echo "Aborting start: base image(s) not pinned by @sha256 digest (see deploy/README.md)." >&2
+  exit 1
+fi
+printf '%s\n' "$pin_out" | tail -n 1
 
 required="MQTT_BACKEND_PASSWORD MQTT_HEALTH_PASSWORD
 MQTT_DEVICE_PASSWORD_SIM_ORION_01 MQTT_DEVICE_PASSWORD_SIM_VEGA_01 MQTT_DEVICE_PASSWORD_SIM_LYRA_01
@@ -52,6 +64,14 @@ start=$(date +%s)
 if [ -n "$build" ]; then
   "$compose" "$@" build || { echo "podman-compose build failed" >&2; exit 1; }
 fi
+# DEF-001 / CR-T07-03: the 90 s start budget (US-001-AC1) is measured from here
+# (`up` -> all healthy); builds are reported separately.
+build_s=$(( $(date +%s) - start ))
+start_up=$(date +%s)
+timing() {
+  now=$(date +%s)
+  echo "start $(( now - start_up )) s, builds ${build_s} s, total $(( now - start )) s"
+}
 up_timed_out() {
   echo "podman-compose up did not finish within ${timeout} s - aborted. Current status:" >&2
   sh "$script_dir/wait-healthy.sh" -p spacepulse -t 0 || true
@@ -78,9 +98,16 @@ else
   rm -f "$marker"
 fi
 [ "$rc" -eq 0 ] || { echo "podman-compose up failed (exit $rc)" >&2; exit 1; }
-if sh "$script_dir/wait-healthy.sh" -p spacepulse -t "$timeout"; then
-  echo "SpacePulse is up after $(( $(date +%s) - start )) s: http://localhost:8080"
+rc=0
+sh "$script_dir/wait-healthy.sh" -p spacepulse -t "$timeout" || rc=$?
+t=$(timing)
+if [ "$rc" -eq 0 ]; then
+  echo "SpacePulse is up ($t): http://localhost:8080"
 else
-  echo "SpacePulse did not become healthy. Inspect: podman ps -a; podman logs --tail 100 <name>" >&2
-  exit 1
+  echo "SpacePulse did not become healthy ($t). Inspect: podman ps -a; podman logs --tail 100 <name>" >&2
 fi
+# CR-T07-06 parity: warn when the start phase exceeds the 90 s budget.
+if [ $(( $(date +%s) - start_up )) -gt 90 ]; then
+  echo "WARNING: start phase exceeds the 90 s start budget (US-001-AC1)." >&2
+fi
+[ "$rc" -eq 0 ] || exit 1

@@ -91,6 +91,45 @@
     @apply rounded-md bg-surface-muted;
     animation: sp-pulse 1.5s ease-in-out 3;
   }
+
+  /* Modal dialog (room-discovery v2 §12): fade + 8 px rise; bottom sheet slides up below sm. */
+  .sp-dialog[open] {
+    animation: sp-dialog-in var(--sp-duration-base) var(--ease-standard);
+  }
+
+  .sp-dialog::backdrop {
+    background-color: var(--sp-color-backdrop);
+  }
+
+  @media (width < 40rem) {
+    .sp-dialog[open] {
+      animation-name: sp-sheet-in;
+    }
+  }
+
+  .sp-fade-in {
+    animation: sp-fade-in var(--sp-duration-base) var(--ease-standard);
+  }
+}
+
+@keyframes sp-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sp-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
 }
 
 @keyframes sp-fade-in {
@@ -115,8 +154,14 @@
 /* Reduced motion: no transforms, opacity ≤ 120 ms, skeleton pulse off (spec "Motion"). */
 @media (prefers-reduced-motion: reduce) {
   .sp-route-fade,
-  .sp-banner-in {
+  .sp-banner-in,
+  .sp-fade-in {
     animation-duration: var(--sp-duration-fast);
+  }
+
+  /* Dialogs and sheets: opacity only, no transforms. */
+  .sp-dialog[open] {
+    animation: sp-fade-in var(--sp-duration-fast) linear;
   }
 
   .sp-skeleton {
