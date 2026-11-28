@@ -19,7 +19,6 @@ public static class ModuleOrder
     public const int Identity = 10;
     public const int Rooms = 20;
     public const int DeviceIntegration = 30;
-
-    // 40 is reserved for Occupancy (guidelines §10).
+    public const int Occupancy = 40;
     public const int Bookings = 50;
 }

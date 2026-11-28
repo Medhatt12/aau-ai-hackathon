@@ -134,7 +134,7 @@ internal sealed class BookingQueries(
             .OrderBy(b => b.StartUtc)
             .ThenBy(b => b.CreatedAtUtc)
             .ToListAsync(cancellationToken);
-        return bookings.Select(b => policy.ToDto(b, now)).ToList();
+        return bookings.Select(b => BookingPolicy.Map(b, now)).ToList();
     }
 
     /// <summary>
@@ -155,7 +155,7 @@ internal sealed class BookingQueries(
             return BookingProblems.BookingNotFound();
         }
 
-        return policy.ToDto(booking, now);
+        return BookingPolicy.Map(booking, now);
     }
 
     private static object ToScheduleItem(Booking booking, BookingCaller caller, IReadOnlyDictionary<Guid, string> names, DateTimeOffset now)

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using SpacePulse.BuildingBlocks.Persistence;
 using SpacePulse.Modules.Bookings.Application;
 using SpacePulse.Modules.Bookings.Contracts;
 using SpacePulse.Modules.Bookings.Domain;

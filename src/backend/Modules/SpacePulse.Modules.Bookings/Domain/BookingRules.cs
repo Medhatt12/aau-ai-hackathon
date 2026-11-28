@@ -24,6 +24,9 @@ internal static class BookingRules
     public const int TitleMaxLength = 100;
     public const int CancelReasonMaxLength = 200;
 
+    /// <summary>Wire flag of an Unverified ghost evaluation (rest-api-v1 §2, V-16).</summary>
+    public const string UnconfirmedSensorUnknownFlag = "UnconfirmedSensorUnknown";
+
     public static readonly TimeSpan SlotLength = TimeSpan.FromMilliseconds(SlotMilliseconds);
     public static readonly TimeSpan MinDuration = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan MaxDuration = TimeSpan.FromHours(4);
@@ -94,11 +97,19 @@ internal static class BookingRules
     public static BookingStatus DeriveStatus(BookingStatus persisted, DateTimeOffset endUtc, DateTimeOffset now) =>
         persisted is BookingStatus.Confirmed or BookingStatus.CheckedIn && endUtc <= now ? BookingStatus.Completed : persisted;
 
-    /// <summary>Glossary: <c>endUtc</c>, or the cancel time for cancelled bookings.</summary>
+    /// <summary>
+    /// Design §4.1: <c>min(ReleasedAtUtc, EndUtc)</c> for released bookings, the cancel time for cancelled ones, else <c>EndUtc</c>.
+    /// </summary>
     public static DateTimeOffset EffectiveEnd(Booking booking)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        return booking.Status == BookingStatus.Cancelled && booking.CancelledAtUtc is { } cancelledAt ? cancelledAt : booking.EndUtc;
+        return booking.Status switch
+        {
+            BookingStatus.Cancelled when booking.CancelledAtUtc is { } cancelledAt => cancelledAt,
+            BookingStatus.AutoReleased or BookingStatus.ReleasedEarly when booking.ReleasedAtUtc is { } releasedAt =>
+                releasedAt < booking.EndUtc ? releasedAt : booking.EndUtc,
+            _ => booking.EndUtc,
+        };
     }
 
     /// <summary>

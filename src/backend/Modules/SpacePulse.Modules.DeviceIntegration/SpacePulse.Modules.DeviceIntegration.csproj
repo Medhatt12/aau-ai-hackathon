@@ -7,6 +7,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\SpacePulse.BuildingBlocks\SpacePulse.BuildingBlocks.csproj" />
+    <!-- Allowed arrow (design §1): DeviceIntegration → Occupancy.Contracts only (architecture tests). -->
+    <ProjectReference Include="..\SpacePulse.Modules.Occupancy\SpacePulse.Modules.Occupancy.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Single source of truth: schemas are linked from docs/architecture/contracts/schemas and copied to the output at build time (never hand-copied). -->
@@ -15,5 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SpacePulse.Modules.DeviceIntegration.Tests" />
+    <!-- Sanctioned exception (design §1.4, guidelines §11): API tests inject DeviceMessages through IDeviceMessageSink. -->
+    <InternalsVisibleTo Include="SpacePulse.Api.Tests" />
   </ItemGroup>
 </Project>

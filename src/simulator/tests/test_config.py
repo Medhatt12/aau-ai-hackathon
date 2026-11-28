@@ -77,9 +77,7 @@ def test_env_overrides(tmp_path: Path) -> None:
 
 def test_non_sim_device_rejected(tmp_path: Path) -> None:
     scenario = tmp_path / "s.json"
-    scenario.write_text(
-        '{"scenario":"x","devices":[{"deviceId":"pse84-orion-01","roomId":"orion"}]}', encoding="utf-8"
-    )
+    scenario.write_text('{"scenario":"x","devices":[{"deviceId":"pse84-orion-01","roomId":"orion"}]}', encoding="utf-8")
     with pytest.raises(ConfigError, match="sim-"):
         load_config(base_env(SIM_CONFIG=str(scenario)), require_passwords=False)
 

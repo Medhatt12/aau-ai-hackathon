@@ -3,7 +3,8 @@ using SpacePulse.Modules.Bookings.Contracts;
 namespace SpacePulse.Modules.Bookings.Domain;
 
 /// <summary>
-/// Booking aggregate (domain-model v2). Persisted statuses in ITER-01: <c>Confirmed</c>, <c>Cancelled</c>.
+/// Booking aggregate (domain-model v2, design §4.1). Persisted statuses: <c>Confirmed</c>, <c>CheckedIn</c>, <c>Cancelled</c>,
+/// <c>AutoReleased</c>. "Unconfirmed" is not a status: <c>Confirmed</c> + <c>GhostClassification = Unverified</c>.
 /// Invariant I8: slot claims exist iff the booking is active (<c>Confirmed</c>/<c>CheckedIn</c>) in the database.
 /// </summary>
 internal sealed class Booking
@@ -38,6 +39,31 @@ internal sealed class Booking
 
     /// <summary>Trimmed, ≤ 200 characters. Visible to booker and FacilityManager only; never logged.</summary>
     public string? CancelReason { get; set; }
+
+    /// <summary>Persisted at create = <c>max(start − lead, createdAt)</c> (ARCH-DEC-ITER02-6): timers changes never move it.</summary>
+    public DateTimeOffset CheckInOpensAtUtc { get; set; }
+
+    /// <summary>Persisted at create = <c>max(start, createdAt) + grace</c> (ARCH-DEC-ITER02-6); evaluator candidate index.</summary>
+    public DateTimeOffset GraceExpiresAtUtc { get; set; }
+
+    /// <summary>Manual: request time; Presence: backend receipt time of the Occupied message (BR-011).</summary>
+    public DateTimeOffset? CheckedInAtUtc { get; set; }
+
+    public CheckInMethod? CheckInMethod { get; set; }
+
+    /// <summary><c>Verified</c> (auto-released) or <c>Unverified</c> (Unconfirmed flag); set exactly once by the evaluator.</summary>
+    public GhostClassification? GhostClassification { get; set; }
+
+    public DateTimeOffset? GhostEvaluatedAtUtc { get; set; }
+
+    /// <summary>Known coverage of the window (0…1) at evaluation — audit/test only.</summary>
+    public double? GhostCoverage { get; set; }
+
+    /// <summary>Comma list of Unverified reasons (codes only, never on the wire) — audit/test only.</summary>
+    public string? GhostReasons { get; set; }
+
+    /// <summary>Auto-release (and, with US-013, early release) time.</summary>
+    public DateTimeOffset? ReleasedAtUtc { get; set; }
 
     public bool IsActiveInDatabase => Status is BookingStatus.Confirmed or BookingStatus.CheckedIn;
 }

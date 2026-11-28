@@ -110,6 +110,20 @@
   .sp-fade-in {
     animation: sp-fade-in var(--sp-duration-base) var(--ease-standard);
   }
+
+  /* Live board: one-shot status-change highlight (board §10; no blinking). Rendered only without reduced motion. */
+  .sp-status-changed {
+    animation: sp-highlight var(--sp-duration-highlight) var(--ease-standard) forwards;
+  }
+}
+
+@keyframes sp-highlight {
+  from {
+    background-color: var(--sp-color-surface-muted);
+  }
+  to {
+    background-color: transparent;
+  }
 }
 
 @keyframes sp-dialog-in {
@@ -165,6 +179,10 @@
   }
 
   .sp-skeleton {
+    animation: none;
+  }
+
+  .sp-status-changed {
     animation: none;
   }
 

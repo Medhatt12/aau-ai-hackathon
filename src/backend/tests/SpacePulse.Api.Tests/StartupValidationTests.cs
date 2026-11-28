@@ -86,6 +86,46 @@ public sealed class StartupValidationTests
         Assert.Null(probe.Failure);
     }
 
+    [Fact]
+    public void Startup_Grace29_Fails()
+    {
+        // OT-11 / SR-REL-07 (ARCH-DEC-ITER02-23): grace below 30 s would release seconds after creation.
+        var error = StartExpectingFailure(("SpacePulse:Timers:GracePeriodSeconds", "29"));
+
+        Assert.Contains("GracePeriodSeconds", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("121")]
+    [InlineData("14")]
+    public void Startup_Stale121_Fails(string value)
+    {
+        // OT-11 / SR-REL-07: a large stale threshold would let one Vacant message cover a whole window (fail-open).
+        var error = StartExpectingFailure(("SpacePulse:Timers:StaleThresholdSeconds", value));
+
+        Assert.Contains("StaleThresholdSeconds", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("30", "120")]
+    [InlineData("3600", "15")]
+    public void Startup_range_boundaries_for_grace_and_stale_threshold_start(string grace, string stale)
+    {
+        var probe = new StartupValidationProbe();
+        using var factory = new SpacePulseApiFactory();
+        using var configured = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("SpacePulse:Timers:GracePeriodSeconds", grace);
+            builder.UseSetting("SpacePulse:Timers:StaleThresholdSeconds", stale);
+            builder.ConfigureTestServices(probe.Install);
+        });
+
+        using var client = configured.CreateClient();
+
+        Assert.True(probe.ValidateCalls > 0);
+        Assert.Null(probe.Failure);
+    }
+
     private static OptionsValidationException StartExpectingFailure(params (string Key, string Value)[] settings)
     {
         // DEF-006: Program runs on WebApplicationFactory's entry-point thread; when app.RunAsync() fails it disposes the host,

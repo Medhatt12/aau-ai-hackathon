@@ -4,7 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ApiPaths, Me } from '../contracts/rest-spacepulse-api-v1';
 import { AuthService } from '../core/auth/auth.service';
 import { SimulationIndicator } from '../core/simulation/simulation-indicator';
-import { EMMA, FELIX, settle, testProviders } from '../testing/test-helpers';
+import { FakeHub } from '../testing/fake-hub';
+import { EMMA, FELIX, flushTimers, settle, testProviders } from '../testing/test-helpers';
 import { AppShell } from './app-shell';
 
 describe('AppShell', () => {
@@ -31,30 +32,59 @@ describe('AppShell', () => {
     fixture = TestBed.createComponent(AppShell);
     el = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
+    flushTimers(http);
   }
 
+  /** Visible label per link; the bookings link carries both the long and the < 400 px short label (shell v1.4). */
   function navLinks(): string[] {
-    return Array.from(el.querySelectorAll('nav[aria-label="Main"] a')).map((a) => a.textContent?.trim() ?? '');
+    return Array.from(el.querySelectorAll('nav[aria-label="Main"] a')).map((a) => {
+      const long = a.querySelector('[data-testid="nav-bookings-long"]');
+      return (long ?? a).textContent?.trim() ?? '';
+    });
   }
 
   function userBlock(): string {
     return (el.querySelector('[data-testid="user-block"]')?.textContent ?? '').replace(/\s+/g, ' ').trim();
   }
 
-  it('Employee (Emma): shows "Emma · Employee", Rooms + My bookings, no Devices link', async () => {
+  it('Employee (Emma): shows "Emma · Employee", Rooms + My bookings + Live, no Devices link', async () => {
     await renderAs(EMMA);
     expect(userBlock()).toMatch(/^Emma\b.*·\s*Employee$/);
     expect(el.querySelector('[data-testid="user-block"] span.font-semibold')?.textContent).toBe('Emma');
     expect(el.querySelector('[data-testid="user-block"] span.text-text-muted')?.textContent).toBe('Employee');
-    expect(navLinks()).toEqual(['Rooms', 'My bookings']);
+    expect(navLinks()).toEqual(['Rooms', 'My bookings', 'Live']);
     expect(el.querySelector('a[href="/bookings"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/live"]')).not.toBeNull();
     expect(el.querySelector('a[href="/admin/devices"]')).toBeNull();
   });
 
-  it('Facility manager (Felix): nav is Rooms · My bookings · Devices on one line', async () => {
+  it('UX-SH-19 (shell v1.4): bookings link reads "Bookings" below 400 px via display:none spans (name = visible text)', async () => {
+    await renderAs(EMMA);
+    const link = el.querySelector('a[href="/bookings"]')!;
+    const long = link.querySelector('[data-testid="nav-bookings-long"]');
+    const short = link.querySelector('[data-testid="nav-bookings-short"]');
+    expect(long?.textContent).toBe('My bookings');
+    expect(long?.classList).toContain('max-[399px]:hidden');
+    expect(short?.textContent).toBe('Bookings');
+    expect(short?.classList).toContain('min-[400px]:hidden');
+    expect(long?.getAttribute('aria-hidden')).toBeNull();
+    expect(short?.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('starts the app-wide hub connection once and stops it when the shell is destroyed (sign-out / 401 flow)', async () => {
+    await renderAs(EMMA);
+    await settle();
+    const hub = TestBed.inject(FakeHub);
+    expect(hub.connections).toHaveLength(1);
+    expect(hub.current.startCalls).toBe(1);
+    fixture.destroy();
+    expect(hub.current.stopCalls).toBe(1);
+  });
+
+  it('Facility manager (Felix): nav is Rooms · My bookings · Live · Devices on one line', async () => {
     await renderAs(FELIX);
     expect(el.querySelector('[data-testid="user-block"] span.text-text-muted')?.textContent).toBe('Facility manager');
-    expect(navLinks()).toEqual(['Rooms', 'My bookings', 'Devices']);
+    expect(navLinks()).toEqual(['Rooms', 'My bookings', 'Live', 'Devices']);
     expect(el.querySelector('a[href="/admin/devices"]')).not.toBeNull();
     const list = el.querySelector('[data-testid="nav-list"]');
     expect(list?.classList).toContain('gap-6');
@@ -119,8 +149,9 @@ describe('AppShell', () => {
     expect(el.querySelector('[data-testid="simulation-pill-narrow"]')).toBeNull();
   });
 
-  it('Sign out calls AuthService.logout', async () => {
+  it('Sign out stops the hub and calls AuthService.logout', async () => {
     await renderAs(EMMA);
+    await settle();
     const logout = vi.spyOn(auth, 'logout').mockResolvedValue();
     const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Sign out'));
     expect(button).toBeDefined();
@@ -129,5 +160,6 @@ describe('AppShell', () => {
     await settle();
 
     expect(logout).toHaveBeenCalledTimes(1);
+    expect(TestBed.inject(FakeHub).current.stopCalls).toBe(1);
   });
 });

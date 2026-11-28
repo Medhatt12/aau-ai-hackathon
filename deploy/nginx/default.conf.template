@@ -60,7 +60,10 @@ server {
         proxy_pass $spacepulse_backend;
     }
 
-    # SignalR (WebSocket upgrade + long polling fallback).
+    # SignalR hub /hubs/v1/room-status (ITER-02): WebSockets only (no long polling /
+    # negotiate; design §6.1). Origin is passed unchanged (server-level headers) and the
+    # backend checks it on EVERY /hubs/ request. Do NOT add add_header here (would drop
+    # the server-level security headers incl. CSP).
     location /hubs/ {
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;

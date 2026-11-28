@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
+import { LiveHub } from '../core/realtime/live-hub';
+import { TimersService } from '../core/settings/timers.service';
 import { SimulationIndicator } from '../core/simulation/simulation-indicator';
 import { SimulationPill } from '../shared/ui/evidence-badge';
 import { Icon } from '../shared/ui/icon';
@@ -46,7 +48,8 @@ const NAV_LINK =
             class="order-3 flex w-full min-w-0 items-center border-t border-border lg:order-2 lg:w-auto lg:border-t-0"
             data-testid="nav-row"
           >
-            <!-- Rooms · My bookings · Devices must fit 288 px (320 px viewport − px-4) on one line. -->
+            <!-- Rooms · My bookings ("Bookings" < 400 px) · Live · Devices must fit 288 px (320 px viewport − px-4)
+                 on one line (shell v1.4, UX-SH-19). -->
             <nav aria-label="Main" class="min-w-0">
               <ul class="flex gap-6 whitespace-nowrap max-[359px]:gap-4" data-testid="nav-list">
                 <li>
@@ -55,8 +58,15 @@ const NAV_LINK =
                   >
                 </li>
                 <li>
+                  <!-- display:none on the inactive span keeps accessible name = visible text (2.5.3). -->
                   <a routerLink="/bookings" routerLinkActive="is-active" ariaCurrentWhenActive="page" [class]="navLink"
-                    >My bookings</a
+                    ><span class="max-[399px]:hidden" data-testid="nav-bookings-long">My bookings</span
+                    ><span class="min-[400px]:hidden" data-testid="nav-bookings-short">Bookings</span></a
+                  >
+                </li>
+                <li>
+                  <a routerLink="/live" routerLinkActive="is-active" ariaCurrentWhenActive="page" [class]="navLink"
+                    >Live</a
                   >
                 </li>
                 @if (auth.isFacilityManager()) {
@@ -120,15 +130,21 @@ const NAV_LINK =
 export class AppShell {
   protected readonly auth = inject(AuthService);
   protected readonly simulation = inject(SimulationIndicator);
+  private readonly hub = inject(LiveHub);
   protected readonly signingOut = signal(false);
   protected readonly navLink = NAV_LINK;
   private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
   private readonly sticky = viewChild.required<ElementRef<HTMLElement>>('sticky');
 
   constructor() {
+    // One app-wide hub connection while signed in (board §8); S1 supplies the org time zone (design §10).
+    // The shell is destroyed on sign-out and on the 401 flow, which stops the hub.
+    inject(TimersService).ensureLoaded();
+    this.hub.start();
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.hub.stop());
     // UX-02: html `scroll-padding-top` follows the real sticky header + connection banner height
     // (styles.css reads --sp-sticky-offset), so focused elements are never covered (WCAG 2.4.11).
-    const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
       const root = document.documentElement;
@@ -152,6 +168,7 @@ export class AppShell {
   protected async signOut(): Promise<void> {
     if (this.signingOut()) return;
     this.signingOut.set(true);
+    this.hub.stop(); // sign-out stops the hub connection (design §6.1/§10)
     try {
       await this.auth.logout();
     } finally {

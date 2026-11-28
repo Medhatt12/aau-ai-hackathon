@@ -10,11 +10,18 @@
   Prints one line per check: ID, expectation, actual, PASS/FAIL. Exit code 1 if any check fails.
   Uses 2 valid logins + up to 6 wrong logins → run it at least 60 s after any other login activity
   and wait 60 s afterwards before further sign-ins (5 logins / min / IP).
+
+  ITER-02 (SEC-REQ-10 / BT-14 / SR-RT-10, design feat-003-004 §6.1): SignalR hub /hubs/v1/room-status through nginx
+  (checks prefixed "HUB"). WebSocket upgrade GET: no cookie => 401 (+ CSP on that proxied response); foreign Origin
+  (with and without session) => 403; no Origin => 403; valid session + same Origin => 101 Switching Protocols
+  (proves the nginx upgrade path). Also negotiate POST without cookie => 401. These REQUIRE the backend hub
+  (ITER-02-T02c); against an ITER-01 backend they fail (404). Use -SkipHub to run only the ITER-00/01 checks.
 #>
 param(
   [string]$BaseUrl = 'http://localhost:8080',
   [int]$PollGapSeconds = 16,
-  [switch]$SkipRateLimit
+  [switch]$SkipRateLimit,
+  [switch]$SkipHub
 )
 $ErrorActionPreference = 'Stop'
 $results = New-Object System.Collections.Generic.List[object]
@@ -27,17 +34,27 @@ function Record($id, $expect, $actual, [bool]$ok) {
 
 function Invoke-Curl {
   param([string]$Method = 'GET', [string]$Path, [string]$Jar, [string]$BodyFile, [string]$ContentType,
-        [string]$Origin = $BaseUrl, [string]$CookieHeader)
+        [string]$Origin = $BaseUrl, [string]$CookieHeader, [string[]]$ExtraHeaders = @(), [int]$MaxTime = 0)
   $hdr = Join-Path $tmp 'h.txt'; $out = Join-Path $tmp 'b.txt'
+  Remove-Item $hdr, $out -Force -ErrorAction SilentlyContinue
   $a = @('-s', '-X', $Method, '-o', $out, '-D', $hdr, '-w', '%{http_code}')
+  if ($MaxTime -gt 0) { $a += @('--max-time', "$MaxTime") }
+  foreach ($h in $ExtraHeaders) { $a += @('-H', $h) }
   if ($Jar) { $a += @('-b', $Jar, '-c', $Jar) }
   if ($CookieHeader) { $a += @('-H', "Cookie: $CookieHeader") }
   if ($Origin) { $a += @('-H', "Origin: $Origin") }
   if ($ContentType) { $a += @('-H', "Content-Type: $ContentType") }
   if ($BodyFile) { $a += @('--data-binary', "@$BodyFile") }
   $code = & curl.exe @a "$BaseUrl$Path"
-  [pscustomobject]@{ Status = [int]$code; Headers = (Get-Content $hdr -Raw); Body = (Get-Content $out -Raw -ErrorAction SilentlyContinue) }
+  [pscustomobject]@{ Status = [int]$code; Headers = (Get-Content $hdr -Raw -ErrorAction SilentlyContinue); Body = (Get-Content $out -Raw -ErrorAction SilentlyContinue) }
 }
+
+# ITER-02: raw WebSocket handshake to the SignalR hub (client uses skipNegotiation + WebSockets only).
+# A successful upgrade (101) keeps the connection open, so curl is bounded by --max-time (exit 28 is expected).
+$HubPath = '/hubs/v1/room-status'
+$WsHeaders = @('Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==')
+function Invoke-HubUpgrade { param([string]$Jar, [string]$Origin = $BaseUrl)
+  Invoke-Curl -Path $HubPath -Jar $Jar -Origin $Origin -ExtraHeaders $WsHeaders -MaxTime 3 }
 
 function Login($email, $password, $jar) {
   $f = Join-Path $tmp 'login.json'
@@ -77,6 +94,17 @@ try {
   $r = Invoke-Curl -Path '/api/v1/auth/me' -Jar $anonJar
   RecordCsp 'CSP anon GET /api/v1/auth/me' $r
 
+  # ITER-02 HUB (requires backend ITER-02-T02c): anonymous WebSocket upgrade / negotiate
+  if (-not $SkipHub) {
+    $r = Invoke-HubUpgrade -Jar $anonJar
+    Record "HUB anon WS GET $HubPath (same Origin)" 401 $r.Status ($r.Status -eq 401)
+    RecordCsp "HUB CSP anon WS GET $HubPath" $r
+    $r = Invoke-HubUpgrade -Jar $anonJar -Origin 'http://evil.example'
+    Record "HUB anon WS GET $HubPath foreign Origin" '403 request.origin-invalid' "$($r.Status) $([regex]::Match([string]$r.Body,'request\.[a-z-]+').Value)" ($r.Status -eq 403)
+    $r = Invoke-Curl -Method POST -Path "$HubPath/negotiate?negotiateVersion=1" -Jar $anonJar
+    Record "HUB anon POST $HubPath/negotiate" 401 $r.Status ($r.Status -eq 401)
+  }
+
   # Emma
   $r = Login 'emma@spacepulse.local' $env:SPACEPULSE_DEMO_PASSWORD_EMMA $emmaJar
   Record 'Emma login' 200 $r.Status ($r.Status -eq 200)
@@ -105,6 +133,16 @@ try {
   }
   $advanced = @($snap[0] | Where-Object { $id = $_.deviceId; $b = $snap[1] | Where-Object deviceId -eq $id; [DateTimeOffset]::Parse($b.lastSeenUtc) -gt [DateTimeOffset]::Parse($_.lastSeenUtc) }).Count
   Record "AC3 lastSeenUtc advanced (gap $PollGapSeconds s)" '6/6' "$advanced/6" ($advanced -eq 6)
+
+  # ITER-02 HUB (requires backend ITER-02-T02c): authenticated WebSocket upgrade (CSWSH, TM-07)
+  if (-not $SkipHub) {
+    $r = Invoke-HubUpgrade -Jar $felixJar -Origin 'http://evil.example'
+    Record "HUB Felix WS GET $HubPath foreign Origin" '403 request.origin-invalid' "$($r.Status) $([regex]::Match([string]$r.Body,'request\.[a-z-]+').Value)" ($r.Status -eq 403)
+    $r = Invoke-HubUpgrade -Jar $felixJar -Origin ''
+    Record "HUB Felix WS GET $HubPath no Origin" 403 $r.Status ($r.Status -eq 403)
+    $r = Invoke-HubUpgrade -Jar $felixJar
+    Record "HUB Felix WS GET $HubPath same Origin" '101 Switching Protocols (via nginx)' $r.Status ($r.Status -eq 101)
+  }
 
   # CSRF F-03
   $f = Join-Path $tmp 'empty.json'; Set-Content -NoNewline -Path $f -Value '{}'

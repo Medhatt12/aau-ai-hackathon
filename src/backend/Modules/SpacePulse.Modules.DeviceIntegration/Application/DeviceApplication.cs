@@ -8,6 +8,7 @@ using SpacePulse.BuildingBlocks.Modules;
 using SpacePulse.Modules.DeviceIntegration.Contracts;
 using SpacePulse.Modules.DeviceIntegration.Domain;
 using SpacePulse.Modules.DeviceIntegration.Infrastructure;
+using SpacePulse.Modules.Occupancy.Contracts;
 
 namespace SpacePulse.Modules.DeviceIntegration.Application;
 
@@ -16,7 +17,8 @@ internal sealed class DeviceTimerOptions
 {
     public const string SectionName = "SpacePulse:Timers";
 
-    [Range(1, 3600)]
+    /// <summary>Same key and range as Occupancy (15–120, ARCH-DEC-ITER02-23); also the <c>late</c> threshold (design §2.1).</summary>
+    [Range(15, 120)]
     public int StaleThresholdSeconds { get; set; } = 30;
 
     public TimeSpan StaleThreshold => TimeSpan.FromSeconds(StaleThresholdSeconds);
@@ -75,6 +77,7 @@ internal sealed class DeviceQueries(DeviceRegistry registry, DeviceStateStore st
 internal sealed partial class DeviceIntegrationInitializer(
     DeviceIntegrationDbContext db,
     DeviceRegistry registry,
+    IOccupancyIngestion occupancy,
     ILogger<DeviceIntegrationInitializer> logger) : IModuleInitializer
 {
     public int Order => ModuleOrder.DeviceIntegration;
@@ -100,6 +103,9 @@ internal sealed partial class DeviceIntegrationInitializer(
         registry.Load(all);
         var activeCount = all.Count(d => d.Active);
         LogLoaded(logger, all.Count, activeCount);
+
+        // Design §1 sensor assignment push: in-memory only; rooms without an active device stay Unknown/NoSensor (Atlas).
+        occupancy.ConfigureSensors(all.Where(d => d.Active).Select(d => new RoomSensor(d.RoomId, d.DeviceId, d.EvidenceClass)).ToList());
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Device registry loaded: {DeviceCount} devices ({ActiveCount} active)")]

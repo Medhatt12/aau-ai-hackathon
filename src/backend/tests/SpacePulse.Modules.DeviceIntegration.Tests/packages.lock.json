@@ -18,6 +18,15 @@
           "Microsoft.TestPlatform.TestHost": "18.12.0"
         }
       },
+      "MQTTnet.Server": {
+        "type": "Direct",
+        "requested": "[5.2.0.1603, )",
+        "resolved": "5.2.0.1603",
+        "contentHash": "o0zmNXtDJlDsa3796C6HBrSwwVDOzQRibK9vpixFk38Gu6ZWT+BDBRekgDQ+OjRk3ornjSqkKzBqBzMDLJ2Zdw==",
+        "dependencies": {
+          "MQTTnet": "5.2.0.1603"
+        }
+      },
       "xunit.runner.visualstudio": {
         "type": "Direct",
         "requested": "[4.0.1, )",
@@ -358,6 +367,14 @@
         "dependencies": {
           "JsonSchema.Net": "[9.7.0, )",
           "MQTTnet": "[5.2.0.1603, )",
+          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )",
+          "SpacePulse.BuildingBlocks": "[1.0.0, )",
+          "SpacePulse.Modules.Occupancy": "[1.0.0, )"
+        }
+      },
+      "spacepulse.modules.occupancy": {
+        "type": "Project",
+        "dependencies": {
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )",
           "SpacePulse.BuildingBlocks": "[1.0.0, )"
         }

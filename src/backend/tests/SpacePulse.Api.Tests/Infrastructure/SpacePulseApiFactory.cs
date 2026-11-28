@@ -8,8 +8,10 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SpacePulse.Modules.DeviceIntegration.Contracts;
+using Xunit;
 
 namespace SpacePulse.Api.Tests.Infrastructure;
 
@@ -47,6 +49,15 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
     /// <summary>Extra configuration applied after the test defaults (wins over them).</summary>
     public IReadOnlyDictionary<string, string?> Settings { get; init; } = new Dictionary<string, string?>();
 
+    /// <summary>
+    /// Run the Bookings <c>GhostBookingEvaluator</c> hosted service (tick 1 s, settle 1 s unless <see cref="Settings"/> override).
+    /// Off by default so booking tests that move the clock past a grace expiry are not changed by a background decision.
+    /// </summary>
+    public bool GhostEvaluator { get; init; }
+
+    /// <summary>Extra test service registrations (applied last), e.g. a recording <c>BookingChanged</c> handler.</summary>
+    public Action<IServiceCollection>? ConfigureServices { get; init; }
+
     /// <summary>Raw connection string of this host's temp database (for test assertions on persisted state).</summary>
     public string ConnectionString => $"Data Source={DatabasePath}";
 
@@ -65,6 +76,8 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
         // Per-user API budgets (SR-BKG-11) are effectively unlimited unless a test lowers them via Settings.
         builder.UseSetting("SpacePulse:Security:UserWritePermitsPerMinute", "100000");
         builder.UseSetting("SpacePulse:Security:UserReadPermitsPerMinute", "100000");
+        builder.UseSetting("SpacePulse:Bookings:GhostSweepIntervalSeconds", "1");
+        builder.UseSetting("SpacePulse:Bookings:GhostSettleSeconds", "1");
         var users = new[] { Emma, Ben, Felix }.Concat(ExtraUsers).ToArray();
         for (var i = 0; i < users.Length; i++)
         {
@@ -90,8 +103,19 @@ public sealed class SpacePulseApiFactory : WebApplicationFactory<Program>
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton(Time);
             }
+
+            if (!GhostEvaluator)
+            {
+                var evaluator = services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType?.Name == GhostEvaluatorTypeName).ToList();
+                Assert.Single(evaluator); // guard: the registration this switch relies on still exists
+                services.Remove(evaluator[0]);
+            }
+
+            ConfigureServices?.Invoke(services);
         });
     }
+
+    private const string GhostEvaluatorTypeName = "GhostBookingEvaluator";
 
     /// <summary>Client with its own simulated remote IP (independent login rate-limit partition).</summary>
     public HttpClient CreateApiClient(bool handleCookies = true)

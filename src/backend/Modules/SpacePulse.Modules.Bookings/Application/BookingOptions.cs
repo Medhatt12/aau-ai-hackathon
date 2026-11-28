@@ -28,16 +28,40 @@ internal sealed class BookingOptions
         TimeOnly.TryParseExact(value, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
 }
 
-/// <summary><c>SpacePulse:Timers:*</c> used by the <c>checkInWindow</c> of a booking (design §6).</summary>
+/// <summary><c>SpacePulse:Timers:*</c> used by the persisted <c>checkInWindow</c> of a booking (design §2.2, §7).</summary>
 internal sealed class BookingTimerOptions
 {
     public const string SectionName = "SpacePulse:Timers";
+    public const int DefaultCheckInLeadSeconds = 600;
+    public const int DefaultGracePeriodSeconds = 600;
 
     [Range(1, 3600)]
-    public int CheckInLeadSeconds { get; set; } = 600;
+    public int CheckInLeadSeconds { get; set; } = DefaultCheckInLeadSeconds;
 
-    [Range(1, 3600)]
-    public int GracePeriodSeconds { get; set; } = 600;
+    /// <summary>Range 30–3600 (ARCH-DEC-ITER02-23, SR-REL-07): a shorter grace would release seconds after creation.</summary>
+    [Range(30, 3600)]
+    public int GracePeriodSeconds { get; set; } = DefaultGracePeriodSeconds;
+}
+
+/// <summary><c>SpacePulse:Bookings:Ghost*</c> — evaluator scheduling (design §4.3, §7; SR-REL-07 ranges).</summary>
+internal sealed class GhostEvaluatorOptions
+{
+    public const string SectionName = "SpacePulse:Bookings";
+
+    /// <summary>Evaluator tick (default 5 s, range 1–15 s); BR-013 latency ≤ settle + interval.</summary>
+    [Range(1, 15)]
+    public int GhostSweepIntervalSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Settle after grace expiry and minimum continuous listening time of MQTT ingestion (default 5 s = SQLite busy
+    /// timeout, range 0–10 s; ARCH-DEC-ITER02-21a). 0 is meant for test hosts only (R12).
+    /// </summary>
+    [Range(0, 10)]
+    public int GhostSettleSeconds { get; set; } = 5;
+
+    public TimeSpan SweepInterval => TimeSpan.FromSeconds(GhostSweepIntervalSeconds);
+
+    public TimeSpan Settle => TimeSpan.FromSeconds(GhostSettleSeconds);
 }
 
 internal sealed class OrganizationOptionsValidator : IValidateOptions<OrganizationOptions>

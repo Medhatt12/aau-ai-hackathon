@@ -42,14 +42,22 @@ internal sealed class BookingPolicy(BookingCalendar calendar, IOptions<BookingTi
         };
     }
 
-    public BookingDto ToDto(Booking booking, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(booking);
-        var (opens, graceExpires) = BookingRules.CheckInWindow(
-            booking.StartUtc,
-            booking.CreatedAtUtc,
+    /// <summary>BR-011 window persisted at create (ARCH-DEC-ITER02-6) from the current timers.</summary>
+    public (DateTimeOffset OpensAt, DateTimeOffset GraceExpiresAt) CheckInWindowFor(DateTimeOffset start, DateTimeOffset createdAt) =>
+        BookingRules.CheckInWindow(
+            start,
+            createdAt,
             TimeSpan.FromSeconds(timers.Value.CheckInLeadSeconds),
             TimeSpan.FromSeconds(timers.Value.GracePeriodSeconds));
+
+    /// <summary>
+    /// Wire mapping (rest-api-v1 §2, ITER-02-A1): <c>checkInWindow</c> from the persisted columns; <c>flags</c> =
+    /// <c>["UnconfirmedSensorUnknown"]</c> iff the ghost evaluation was Unverified (any status, incl. derived Completed).
+    /// </summary>
+    public static BookingDto Map(Booking booking, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        var unverified = booking.GhostClassification == GhostClassification.Unverified;
         return new BookingDto(
             booking.Id,
             booking.RoomId,
@@ -59,10 +67,12 @@ internal sealed class BookingPolicy(BookingCalendar calendar, IOptions<BookingTi
             booking.Attendees,
             booking.Title,
             BookingRules.DeriveStatus(booking.Status, booking.EndUtc, now),
-            [],
-            CheckIn: null,
-            Ghost: null,
-            new CheckInWindowDto(opens, graceExpires),
+            unverified ? [BookingRules.UnconfirmedSensorUnknownFlag] : [],
+            booking.CheckedInAtUtc is { } at && booking.CheckInMethod is { } method ? new CheckInDto(at, method) : null,
+            booking.GhostClassification is { } classification && booking.GhostEvaluatedAtUtc is { } evaluatedAt
+                ? new GhostDto(classification, evaluatedAt)
+                : null,
+            new CheckInWindowDto(booking.CheckInOpensAtUtc, booking.GraceExpiresAtUtc),
             ReleaseRewardEligible: null,
             booking.CancelReason,
             booking.CreatedAtUtc);

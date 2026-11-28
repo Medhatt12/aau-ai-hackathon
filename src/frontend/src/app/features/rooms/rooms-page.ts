@@ -18,7 +18,7 @@ import { Announcer } from '../../core/a11y/announcer';
 import { PageHeading } from '../../core/a11y/page-heading';
 import { ApiError, asApiError } from '../../core/http/api-error';
 import { SpacePulseApi } from '../../core/spacepulse-api';
-import { addDays, formatMinutesRange, formatOrgClock, localDateOf } from '../../shared/time/org-time';
+import { addDays, formatMinutesRange, formatOrgClock, localDateOf, orgCity } from '../../shared/time/org-time';
 import { BTN_GHOST, BTN_PRIMARY, INPUT, LINK } from '../../shared/ui/button-classes';
 import { Icon } from '../../shared/ui/icon';
 import { PageAlert } from '../../shared/ui/page-alert';
@@ -35,7 +35,7 @@ import {
   partitionResults,
   queryParamsOf,
   revalidate,
-  SEARCH_HINT,
+  searchHint,
   SearchField,
   SearchForm,
   SearchQuery,
@@ -221,7 +221,7 @@ const FIELD_IDS: Readonly<Record<SearchField, string>> = {
         </div>
       </div>
     </form>
-    <p id="search-hint" class="mt-3 text-sm text-text-muted">{{ hint }}</p>
+    <p id="search-hint" class="mt-3 text-sm text-text-muted">{{ hint() }}</p>
 
     @if (notice(); as n) {
       <section
@@ -406,7 +406,7 @@ export class RoomsPage {
   protected readonly primaryClass = BTN_PRIMARY;
   protected readonly ghostClass = BTN_GHOST;
   protected readonly link = LINK;
-  protected readonly hint = SEARCH_HINT;
+  protected readonly hint = computed(() => searchHint(orgCity()));
   protected readonly skeletonItems = [1, 2, 3];
   protected readonly minDate: string;
   protected readonly maxDate: string;

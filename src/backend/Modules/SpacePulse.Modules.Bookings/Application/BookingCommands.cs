@@ -1,7 +1,9 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
 using SpacePulse.BuildingBlocks;
+using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.BuildingBlocks.Http;
 using SpacePulse.Modules.Bookings.Contracts;
 using SpacePulse.Modules.Bookings.Domain;
@@ -20,6 +22,8 @@ internal sealed partial class BookingCommands(
     BookingsDbContext db,
     IRoomQueries rooms,
     BookingPolicy policy,
+    BookingTransitions transitions,
+    IIntegrationEventPublisher publisher,
     TimeProvider time,
     ILogger<BookingCommands> logger)
 {
@@ -91,6 +95,7 @@ internal sealed partial class BookingCommands(
             Status = BookingStatus.Confirmed,
             CreatedAtUtc = now,
         };
+        (booking.CheckInOpensAtUtc, booking.GraceExpiresAtUtc) = policy.CheckInWindowFor(start, now);
 
         // Steps 9–11 + insert inside BEGIN IMMEDIATE.
         var conflict = await InsertWithClaimsAsync(booking, now, cancellationToken);
@@ -101,7 +106,9 @@ internal sealed partial class BookingCommands(
         }
 
         LogCreated(logger, booking.Id, booking.RoomId, caller.UserId);
-        return policy.ToDto(booking, now);
+        var created = BookingPolicy.Map(booking, now);
+        await PublishAfterCommitAsync(booking, BookingChangeReason.Created, created, now);
+        return created;
     }
 
     /// <summary>B4 — validation order of feat-002 design §4 (authorization before reason and state rules, SR-BKG-03).</summary>
@@ -139,7 +146,7 @@ internal sealed partial class BookingCommands(
 
         if (decision.Unchanged)
         {
-            return policy.ToDto(booking, now);
+            return BookingPolicy.Map(booking, now);
         }
 
         // Step 9: conditional update + claim release in one IMMEDIATE transaction.
@@ -156,9 +163,121 @@ internal sealed partial class BookingCommands(
             LogCancelled(logger, booking.Id, booking.RoomId, caller.UserId, caller.Role, onBehalf);
         }
 
-        var current = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == booking.Id, cancellationToken);
-        return policy.ToDto(current, now);
+        var current = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == booking.Id, CancellationToken.None);
+        var dto = BookingPolicy.Map(current, now);
+        if (outcome.Cancelled)
+        {
+            await PublishAfterCommitAsync(current, BookingChangeReason.Cancelled, dto, now);
+        }
+
+        return dto;
     }
+
+    /// <summary>
+    /// B5 — manual check-in (design §4.5, ARCH-DEC-ITER02-11). One lookup by id, decision in memory, first failing step wins;
+    /// authorization (owner only, FacilityManager included in the 403) runs before every window/state rule (SR-REL-04).
+    /// Server time only (SR-REL-08): no request field is bound.
+    /// </summary>
+    public async Task<Outcome<BookingDto>> CheckInAsync(BookingCaller caller, string id, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+
+        // Step 1: malformed / unknown id.
+        if (!Guid.TryParse(id, out var bookingId))
+        {
+            return BookingProblems.BookingNotFound();
+        }
+
+        var booking = await db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookingId, cancellationToken);
+        if (booking is null)
+        {
+            return BookingProblems.BookingNotFound();
+        }
+
+        // Steps 2–8.
+        var decision = DecideCheckIn(booking, caller, now, policy.Calendar.Zone);
+        if (decision.Error is { } rejected)
+        {
+            LogCheckInRejected(logger, booking.Id, caller.UserId, rejected.Code);
+            return rejected;
+        }
+
+        if (decision.Unchanged)
+        {
+            return BookingPolicy.Map(booking, now); // step 3: idempotent, no second check-in recorded (US-012-AC5)
+        }
+
+        // Step 9: conditional update inside BEGIN IMMEDIATE (window guard on the persisted columns).
+        var won = await transitions.TryCheckInAsync(booking.Id, CheckInMethod.Manual, now, cancellationToken);
+        var current = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == booking.Id, CancellationToken.None);
+        if (!won)
+        {
+            // Another writer (evaluator, presence) changed the booking since the pre-check: answer steps 3–8 again.
+            var again = DecideCheckIn(current, caller, now, policy.Calendar.Zone);
+            if (again.Unchanged)
+            {
+                return BookingPolicy.Map(current, now);
+            }
+
+            var raced = again.Error ?? BookingProblems.NoLongerCheckInable();
+            LogCheckInRejected(logger, booking.Id, caller.UserId, raced.Code);
+            return raced;
+        }
+
+        LogCheckedIn(logger, current.Id, current.RoomId, caller.UserId, nameof(CheckInMethod.Manual));
+        var dto = BookingPolicy.Map(current, now);
+        await PublishAfterCommitAsync(current, BookingChangeReason.CheckedIn, dto, now);
+        return dto;
+    }
+
+    /// <summary>Steps 2–8 of the B5 order (design §4.5) on a loaded booking; <c>(null, false)</c> = proceed to step 9.</summary>
+    internal static (BookingError? Error, bool Unchanged) DecideCheckIn(Booking booking, BookingCaller caller, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        if (booking.UserId != caller.UserId)
+        {
+            return (BookingProblems.Forbidden(), false); // FacilityManager included (SR-REL-04)
+        }
+
+        switch (booking.Status)
+        {
+            case BookingStatus.CheckedIn:
+                return (null, true);
+            case BookingStatus.AutoReleased or BookingStatus.ReleasedEarly:
+                return (BookingProblems.WasReleased(), false);
+            case BookingStatus.Cancelled:
+                return (BookingProblems.WasCancelled(), false);
+            case BookingStatus.Confirmed:
+                break;
+            default:
+                return (BookingProblems.NoLongerCheckInable(), false);
+        }
+
+        if (now >= booking.EndUtc)
+        {
+            return (BookingProblems.CheckInClosedError(LocalTime(booking.GraceExpiresAtUtc, zone)), false);
+        }
+
+        if (now < booking.CheckInOpensAtUtc)
+        {
+            return (BookingProblems.CheckInNotOpenError(LocalTime(booking.CheckInOpensAtUtc, zone)), false);
+        }
+
+        if (now > booking.GraceExpiresAtUtc || booking.GhostEvaluatedAtUtc is not null)
+        {
+            return (BookingProblems.CheckInClosedError(LocalTime(booking.GraceExpiresAtUtc, zone)), false);
+        }
+
+        return (null, false);
+    }
+
+    /// <summary>Org-local <c>HH:mm</c> (24 h) for <c>detail</c> texts.</summary>
+    internal static string LocalTime(DateTimeOffset instant, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(instant, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>Design §1.2: after commit, only by the winning writer. Not cancelled by the request (the change is committed).</summary>
+    private Task PublishAfterCommitAsync(Booking booking, BookingChangeReason reason, BookingDto dto, DateTimeOffset now) =>
+        publisher.PublishAsync(new BookingChanged(booking.Id, booking.RoomId, booking.UserId, reason, dto, now), CancellationToken.None);
 
     /// <summary>Steps 3–8 of the B4 order on a loaded booking.</summary>
     internal static (BookingError? Error, bool Unchanged) DecideCancel(Booking booking, BookingCaller caller, string? reason, DateTimeOffset now)
@@ -315,4 +434,11 @@ internal sealed partial class BookingCommands(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Cancel of booking {BookingId} by user {UserId} ({Role}) rejected: {ProblemCode}")]
     private static partial void LogCancelRejected(ILogger logger, Guid bookingId, Guid userId, string role, string problemCode);
+
+    /// <summary>SR-REL-06 check-in audit line: bookingId, roomId, actor, method (time = log timestamp = server UTC).</summary>
+    [LoggerMessage(Level = LogLevel.Information, Message = "Booking {BookingId} in room {RoomId} checked in by user {UserId} method={Method}")]
+    private static partial void LogCheckedIn(ILogger logger, Guid bookingId, string roomId, Guid userId, string method);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Check-in of booking {BookingId} by user {UserId} rejected: {ProblemCode}")]
+    private static partial void LogCheckInRejected(ILogger logger, Guid bookingId, Guid userId, string problemCode);
 }

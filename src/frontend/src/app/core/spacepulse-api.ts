@@ -8,10 +8,12 @@ import {
   CreateBookingRequest,
   Device,
   Room,
+  RoomStatusSnapshot,
   ScheduleItem,
+  Timers,
 } from '../contracts/rest-spacepulse-api-v1';
 
-/** Typed client for `rest:spacepulse-api@v1` (R1–R3, B1, B2, B4, D1). All instants are UTC ISO strings (`…Z`). */
+/** Typed client for `rest:spacepulse-api@v1` (S1, R1–R4, B1, B2, B4, B5, D1). All instants are UTC ISO strings (`…Z`). */
 @Injectable({ providedIn: 'root' })
 export class SpacePulseApi {
   private readonly http = inject(HttpClient);
@@ -46,6 +48,21 @@ export class SpacePulseApi {
   /** B4 `POST /bookings/{id}/cancel` — `{}` for own bookings, `{reason}` for FM on behalf. */
   cancelBooking(bookingId: string, request: CancelBookingRequest = {}): Observable<Booking> {
     return this.http.post<Booking>(ApiPaths.cancelBooking(bookingId), request);
+  }
+
+  /** B5 `POST /bookings/{id}/check-in` `{}` — manual check-in (US-012), idempotent for the booker. */
+  checkIn(bookingId: string): Observable<Booking> {
+    return this.http.post<Booking>(ApiPaths.checkIn(bookingId), {});
+  }
+
+  /** R4 `GET /rooms/status` — board snapshot of all rooms, sorted by name. */
+  getRoomStatus(): Observable<RoomStatusSnapshot> {
+    return this.http.get<RoomStatusSnapshot>(ApiPaths.roomsStatus);
+  }
+
+  /** S1 `GET /settings/timers` — effective timers, org time zone and `overrides`. */
+  getTimers(): Observable<Timers> {
+    return this.http.get<Timers>(ApiPaths.settingsTimers);
   }
 
   /** D1 `GET /devices` (FacilityManager) */

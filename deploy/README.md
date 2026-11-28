@@ -6,9 +6,9 @@ Status: **full stack** (ITER-00-T05b): `broker` → `backend` → `frontend` (ng
 | Path | Purpose |
 |---|---|
 | `compose.yaml` | Compose project `spacepulse`: services `broker`, `backend`, `frontend`, `simulator`; volumes `broker-data`, `backend-data`; network `spacepulse` (fixed subnet `10.89.10.0/24`) |
-| `backend.Containerfile` | .NET 10 SDK → `aspnet:10.0` (both digest-pinned), `restore --locked-mode`, runs as `$APP_UID`, SQLite on `/data` |
+| `backend.Containerfile` | .NET 10 SDK → `aspnet:10.0` (both digest-pinned), `restore --locked-mode`, runs as `$APP_UID`, SQLite on `/data`. Restore layer copies each **production** csproj + `packages.lock.json` explicitly (ARCH-DEC-ITER01-9): BuildingBlocks, Identity, Rooms, DeviceIntegration, Occupancy (ITER-02), Bookings, Host — add a line for every new module |
 | `frontend.Containerfile` | `node:24.22.3-slim` (`npm ci`, `ng build`) → `nginx-unprivileged:1.29.8-alpine` (both digest-pinned), port 8080 |
-| `simulator.Containerfile` | `python:3.14-slim` (digest-pinned), uid 10001, schemas copied to `/app/schemas` |
+| `simulator.Containerfile` | `python:3.14-slim` (digest-pinned), uid 10001, schemas copied to `/app/schemas`, all bundled scenarios to `/app/scenarios` (`SIM_SCENARIO_DIR`) |
 | `nginx/default.conf.template` | SPA fallback + reverse proxy (`/api/`, `/hubs/` WebSocket, exactly `/health/live` + `/health/ready`) and security headers; rendered at container start (resolver from `/etc/resolv.conf`) |
 | `mosquitto/mosquitto.conf` | Broker config: listener 1883, `allow_anonymous false`, `use_username_as_clientid true`, passwd/acl from `/mosquitto/generated`, persistence, stdout logging, limits |
 | `mosquitto/acl.template` | ACL (no secrets): device `%u` patterns, `spacepulse-backend`, `spacepulse-health` (`$SYS/broker/uptime` read only) |
@@ -39,7 +39,23 @@ pwsh deploy/scripts/new-env.ps1          # creates git-ignored .env; -Force rege
 
 Required variables (11): `MQTT_BACKEND_PASSWORD`, `MQTT_HEALTH_PASSWORD`, `MQTT_DEVICE_PASSWORD_SIM_{ORION,VEGA,LYRA,NOVA,POLARIS,CYGNUS}_01`,
 `SPACEPULSE_DEMO_PASSWORD_{EMMA,BEN,FELIX}` (demo passwords ≥ 12 chars). Optional: `MQTT_HOST_BIND` (default `127.0.0.1`),
-`MQTT_HOST_PORT` (1883), `SPACEPULSE_HTTP_PORT` (8080), `SPACEPULSE_ALLOWED_ORIGIN` (`http://localhost:8080`).
+`MQTT_HOST_PORT` (1883), `SPACEPULSE_HTTP_PORT` (8080), `SPACEPULSE_ALLOWED_ORIGIN` (`http://localhost:8080`; must equal
+the browser origin exactly — change it together with `SPACEPULSE_HTTP_PORT`, otherwise unsafe API calls **and every
+`/hubs/` request** are rejected with 403 `request.origin-invalid`).
+
+ITER-02 optional variables (no secrets; the human adds them to `.env.example` — agents do not edit it):
+
+```dotenv
+SPACEPULSE_GRACE_PERIOD_SECONDS=60
+SIM_SCENARIO=ghost-booking
+```
+
+| Variable | Compose default | Maps to | Notes |
+|---|---|---|---|
+| `SPACEPULSE_GRACE_PERIOD_SECONDS` | `60` | backend `SpacePulse__Timers__GracePeriodSeconds` | Check-in grace after booking start before ghost evaluation. Allowed **30–3600** (backend fails at startup otherwise, SR-REL-07); app default without compose is 600. |
+| `SIM_SCENARIO` | `ghost-booking` | simulator `SIM_SCENARIO` | Bundled scenario name (`^[a-z0-9-]{1,40}$`) resolved as `/app/scenarios/<name>.json` (`SIM_SCENARIO_DIR`); wins over `SIM_CONFIG`. `baseline-6-rooms` restores the ITER-01 behaviour. Unknown name ⇒ simulator exits with the list of available scenarios. |
+
+Changing either value needs a container re-create (`start.ps1 -NoBuild` after `stop`), not a rebuild.
 Instead of `.env` you may export them in the process environment (CI); **process env values override `.env`**
 (podman-compose behaviour). Never paste the values into issues, logs or chat.
 
@@ -96,6 +112,41 @@ several minutes). Never build during the demo slot:
 3. Leaving the stack running from step 1 is equally fine; a running stack needs no start at all.
 4. If a code change must go in after step 1, rebuild and verify it *outside* the demo slot (repeat step 1).
 
+### Demo timing: ghost-booking scenario (ITER-02)
+
+The simulator runs `ghost-booking` by default (`src/simulator/scenarios/ghost-booking.json`). Its script starts at
+**T0 = the moment all six devices are connected to the broker**, logged once by the simulator as
+`scenario script started T0 …` (normally a few seconds after container start, later if the broker was slow; the
+container start time is *not* T0). It then loops every **720 s** (12 min) without reconnecting (boot IDs unchanged):
+
+| Room | Behaviour per 720 s cycle | Demo use |
+|---|---|---|
+| Orion, Vega | Vacant throughout | Ghost booking ⇒ auto-release after grace (60 s) |
+| Polaris | **Offline T0+120 s … T0+330 s** (graceful), vacant otherwise | Booking during the outage ⇒ *Unverified* / not released (fail-safe) |
+| Lyra | Toggles occupied/vacant every 45 s | Live presence / check-in by presence |
+| Nova | Occupied throughout | — |
+| Cygnus | Occupied until T0+360 s, then vacant | — |
+
+How to time the demo:
+
+1. Find T0 — the timestamp at the start of the simulator's `scenario script started T0` log line (PowerShell):
+   `podman logs spacepulse_simulator_1 2>&1 | Select-String 'started T0'`
+   (container name = project `spacepulse` + service `simulator`, as shown by `podman ps`; if your compose provider
+   names it `spacepulse-simulator-1`, use that). No match ⇒ not all six devices are connected yet, the script has not
+   started. Cycle position = (now − T0) mod 720 s.
+2. Ghost release (Orion/Vega): create a booking that starts now (or within the check-in lead), do **not** check in;
+   with `SPACEPULSE_GRACE_PERIOD_SECONDS=60` it is released ≈ 5–10 s (settle + sweep) after start + 60 s.
+   Any cycle position works, Orion/Vega are always vacant. The evaluated window runs from check-in opening (booking
+   creation, or start − 10 min if created earlier) to grace expiry — so book shortly before/at the start.
+3. Polaris offline (fail-safe): start the booking so that its grace window lies inside **T0+120…330 s** of a cycle,
+   e.g. book (starting now) at cycle position ≈ 130 s ⇒ grace expires at ≈ 190 s with Polaris unknown/offline ⇒
+   **Unverified**, booking kept. Outside that window Polaris is vacant and behaves like Orion.
+4. **Do not restart the simulator** (or `acl-smoke`, which stops it) during a running booking: a restart creates new
+   boot IDs, so the evidence for that booking is broken and it is classified **Unverified** (fail-safe, not released)
+   and T0 moves. If you had to restart it, create fresh bookings afterwards.
+5. For a deterministic demo: `stop` + `start.ps1 -NoBuild` about 2 minutes before the Polaris part, note T0 (step 1), then
+   show Orion first (any time) and Polaris between T0+120 and T0+330 s.
+
 ## 3. Smoke checks
 
 > **Warning:** `acl-smoke` **stops `backend` and `simulator` for ~15 s** (see below). Never run it during a live demo
@@ -146,7 +197,13 @@ If a `spacepulse_spacepulse` network from an older version exists with a differe
   are blocked too); use CSS classes from the global stylesheet or `[style.prop]` / `[ngStyle]` bindings (CSSOM, allowed).
   If that is ever unavoidable, add a nonce (`ngCspNonce`) rather than `style-src 'unsafe-inline'`.
   `tests/e2e/api-checks.ps1` asserts the CSP header (`script-src 'self'`, `object-src 'none'`, no `unsafe-`) on `/` and
-  on the proxied `/api/v1/auth/me`. Under `/health` only
+  on the proxied `/api/v1/auth/me`. **SignalR hub (ITER-02, SR-RT-10):** `/hubs/` is proxied with WebSocket upgrade
+  (`proxy_read_timeout 1h`, `proxy_buffering off`), WebSockets only, no `add_header` in that location (so the
+  server-level security headers incl. CSP stay on hub responses), and `connect-src 'self'` is **not** widened — it
+  already covers same-origin `ws:`. The backend checks `Origin == SpacePulse:Security:AllowedOrigin` on **every**
+  `/hubs/` request (compose passes `SPACEPULSE_ALLOWED_ORIGIN`, default `http://localhost:8080`). `api-checks.ps1`
+  verifies: upgrade without cookie ⇒ 401 (+ CSP), foreign/no Origin ⇒ 403, session + same Origin ⇒ 101, anonymous
+  negotiate ⇒ 401 (`-SkipHub` skips these against a pre-ITER-02 backend). Under `/health` only
   `live` and `ready` are proxied. All `proxy_set_header` lines are at server level (nginx drops inherited ones if a
   location sets any).
 - All containers run non-root with `cap_drop: [ALL]` and `no-new-privileges`; broker, simulator and frontend also

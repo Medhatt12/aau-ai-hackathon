@@ -1,7 +1,7 @@
 /**
  * Hand-written mirror of contract `rest:spacepulse-api@v1`
- * (docs/architecture/contracts/rest-api-v1.md, revision ITER-01-A1). Only the resources consumed by the
- * SPA are modelled (ITER-00: A1–A3, R1, D1; ITER-01: R2, R3, B1, B2, B4).
+ * (docs/architecture/contracts/rest-api-v1.md, revision ITER-02-A1). Only the resources consumed by the
+ * SPA are modelled (ITER-00: A1–A3, R1, D1; ITER-01: R2, R3, B1, B2, B4; ITER-02: S1, R4, B5).
  * Do not add fields that are not in the contract.
  */
 
@@ -15,8 +15,12 @@ export const ApiPaths = {
   logout: `${API_BASE}/auth/logout`,
   /** A3 `GET /auth/me` */
   me: `${API_BASE}/auth/me`,
+  /** S1 `GET /settings/timers` */
+  settingsTimers: `${API_BASE}/settings/timers`,
   /** R1 `GET /rooms` */
   rooms: `${API_BASE}/rooms`,
+  /** R4 `GET /rooms/status` — board snapshot (resync for `signalr:room-status@v1`) */
+  roomsStatus: `${API_BASE}/rooms/status`,
   /** R2 `GET /rooms/availability?startUtc=&endUtc=&attendees=` */
   availability: `${API_BASE}/rooms/availability`,
   /** R3 `GET /rooms/{roomId}/schedule?fromUtc=&toUtc=` */
@@ -29,6 +33,8 @@ export const ApiPaths = {
   booking: (bookingId: string): string => `${API_BASE}/bookings/${encodeURIComponent(bookingId)}`,
   /** B4 `POST /bookings/{id}/cancel` */
   cancelBooking: (bookingId: string): string => `${API_BASE}/bookings/${encodeURIComponent(bookingId)}/cancel`,
+  /** B5 `POST /bookings/{id}/check-in` `{}` */
+  checkIn: (bookingId: string): string => `${API_BASE}/bookings/${encodeURIComponent(bookingId)}/check-in`,
   /** D1 `GET /devices` (FacilityManager) */
   devices: `${API_BASE}/devices`,
 } as const;
@@ -80,6 +86,73 @@ export type BookingStatus = 'Confirmed' | 'CheckedIn' | 'Cancelled' | 'AutoRelea
 
 export type BookingFlag = 'UnconfirmedSensorUnknown';
 
+/** `Booking.checkIn` (ITER-02-A1). Manual: request time; Presence: backend receipt of the Occupied message. */
+export interface CheckIn {
+  readonly atUtc: string;
+  readonly method: 'Manual' | 'Presence';
+}
+
+/** `Booking.ghost` (ITER-02-A1) — set once at grace expiry; `Overturned` reserved (FEAT-006). */
+export interface Ghost {
+  readonly classification: 'Verified' | 'Unverified' | 'Overturned';
+  readonly evaluatedAtUtc: string;
+}
+
+/** `Booking.checkInWindow` — fixed at creation. */
+export interface CheckInWindow {
+  readonly opensAtUtc: string;
+  readonly graceExpiresAtUtc: string;
+}
+
+/** S1 `Timers` (values in seconds). `overrides` = names of values differing from the defaults. */
+export interface Timers {
+  readonly timeZone: string;
+  readonly checkInLeadSeconds: number;
+  readonly gracePeriodSeconds: number;
+  readonly staleThresholdSeconds: number;
+  readonly overrides: readonly string[];
+}
+
+/** `RoomStatus.booking.now` (V-13). */
+export type BookingNow = 'Free' | 'Booked' | 'CheckedIn';
+export type OccupancyState = 'Occupied' | 'Vacant' | 'Unknown';
+export type UnknownReason = 'NoSensor' | 'Stale' | 'DeviceOffline' | 'SensorUnknown';
+
+/**
+ * `RoomStatus` (R4 item; identical to the `RoomStatusChanged` hub payload). Optional members are always
+ * present and `null` when absent. Enum-typed members are widened with `string` where the SPA must render
+ * unrecognised values as "unknown" (forward compatibility, C6) — never trust them to be in the union.
+ */
+export interface RoomStatus {
+  readonly roomId: string;
+  readonly name: string;
+  readonly capacity: number;
+  /** Per-room, strictly increasing; opaque (fits a JS safe integer). */
+  readonly sequence: number;
+  readonly booking: {
+    readonly now: BookingNow | (string & {});
+    readonly currentUntilUtc: string | null;
+    readonly nextStartUtc: string | null;
+    readonly unconfirmed: boolean;
+  };
+  readonly occupancy: {
+    readonly state: OccupancyState | (string & {});
+    readonly unknownReason: UnknownReason | (string & {}) | null;
+    /** `null` only for rooms without sensor (Atlas) ⇒ no badge. */
+    readonly evidenceClass: EvidenceClass | (string & {}) | null;
+    readonly lastUpdatedUtc: string | null;
+    readonly receivedAtUtc: string | null;
+  };
+  /** `null` until FEAT-007 — not rendered in ITER-02. */
+  readonly energy: unknown;
+}
+
+/** R4 `RoomStatusSnapshot` — all rooms sorted by name. */
+export interface RoomStatusSnapshot {
+  readonly generatedAtUtc: string;
+  readonly rooms: readonly RoomStatus[];
+}
+
 /** `ScheduleItem` (R3). `bookingId`/`title`/`bookerDisplayName` are omitted (not null) unless caller is booker or FM. */
 export interface ScheduleItem {
   readonly bookingId?: string;
@@ -92,23 +165,22 @@ export interface ScheduleItem {
   readonly isOwn: boolean;
 }
 
-/** `Booking` (B1–B4) — full contract shape; the ITER-01 UI reads only a subset. */
+/** `Booking` (B1–B5) — full contract shape. */
 export interface Booking {
   readonly bookingId: string;
   readonly roomId: string;
   readonly startUtc: string;
   readonly endUtc: string;
+  /** `endUtc`, or the cancel/release time for terminated bookings (AutoReleased: `min(release, endUtc)`). */
   readonly effectiveEndUtc: string;
   readonly attendees: number;
   readonly title: string | null;
   readonly status: BookingStatus;
-  readonly flags: readonly string[];
-  readonly checkIn: { readonly atUtc: string; readonly method: 'Manual' | 'Presence' } | null;
-  readonly ghost: {
-    readonly classification: 'Verified' | 'Unverified' | 'Overturned';
-    readonly evaluatedAtUtc: string;
-  } | null;
-  readonly checkInWindow: { readonly opensAtUtc: string; readonly graceExpiresAtUtc: string };
+  /** Contains `UnconfirmedSensorUnknown` iff `ghost.classification = Unverified`. */
+  readonly flags: readonly (BookingFlag | (string & {}))[];
+  readonly checkIn: CheckIn | null;
+  readonly ghost: Ghost | null;
+  readonly checkInWindow: CheckInWindow;
   readonly releaseRewardEligible: boolean | null;
   readonly cancelReason: string | null;
   readonly createdAtUtc: string;

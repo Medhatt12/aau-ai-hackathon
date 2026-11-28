@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { ApiPaths, Booking } from '../../contracts/rest-spacepulse-api-v1';
 import { Announcer } from '../../core/a11y/announcer';
 import { booking, HTML_PAYLOAD, SEED_ROOMS } from '../../testing/booking-fixtures';
-import { DummyPage, flushLive, ignoreHealthPings, problem, settle, testProviders } from '../../testing/test-helpers';
+import { DummyPage, flushLive, flushTimers, ignoreHealthPings, problem, settle, testProviders } from '../../testing/test-helpers';
 import { MyBookingsPage, TICK_MS } from './my-bookings-page';
 
 const NOW = new Date('2026-11-30T08:02:00Z'); // Mon 30 Nov 09:02 Vienna
@@ -70,6 +70,7 @@ describe('MyBookingsPage', () => {
   async function open(): Promise<void> {
     harness = await RouterTestingHarness.create('/bookings');
     el = harness.routeNativeElement as HTMLElement;
+    flushTimers(http);
   }
 
   async function render(): Promise<void> {
@@ -131,8 +132,8 @@ describe('MyBookingsPage', () => {
     expect(text('[data-testid="booking-when"]', cards('past-list')[0])).toBe('Mon 23 Nov · 10:00–11:00 · 1 person');
     expect(text('[data-testid="booking-status"]', cards('past-list')[0])).toBe('Completed');
 
-    // UX-MB-07: nothing from FEAT-004/006.
-    for (const word of ['Check in', 'Release', 'EcoPoints', 'Releases in']) expect(el.textContent).not.toContain(word);
+    // UX-MB-07 (ITER-02 wording): still no release, countdown or EcoPoints UI.
+    for (const word of ['Release room early', 'EcoPoints', 'Releases in']) expect(el.textContent).not.toContain(word);
   });
 
   it('SR-BKG-14 MyBookings_RendersHtmlTitleAsText and MyBookings_RendersHtmlReasonAsText', async () => {
@@ -279,6 +280,11 @@ describe('MyBookingsPage', () => {
     await render();
     expect(el.querySelector('[aria-busy]')).toBeNull();
     expect(el.querySelector('[data-testid="page-alert"]')).toBeNull();
+    expect(cards('upcoming-list')).toHaveLength(1);
+    // The background reload was queued, not dropped (review F03): it runs once after the user load.
+    mineRequest().flush([VEGA_FUTURE]);
+    await render();
+    expect(el.querySelector('[aria-busy]')).toBeNull();
     expect(cards('upcoming-list')).toHaveLength(1);
   });
 

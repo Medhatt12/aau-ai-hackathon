@@ -40,14 +40,44 @@ namespace SpacePulse.Modules.Bookings.Infrastructure.Migrations
                     b.Property<Guid?>("CancelledByUserId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CheckInMethod")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CheckInOpensAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("CheckedInAtUtc")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("CreatedAtUtc")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("EndUtc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("GhostClassification")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("GhostCoverage")
+                        .HasColumnType("REAL");
+
+                    b.Property<long?>("GhostEvaluatedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GhostReasons")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("GraceExpiresAtUtc")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("ReleasedAtUtc")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("RoomId")
                         .IsRequired()
@@ -74,6 +104,8 @@ namespace SpacePulse.Modules.Bookings.Infrastructure.Migrations
                     b.HasIndex("EndUtc");
 
                     b.HasIndex("RoomId", "StartUtc");
+
+                    b.HasIndex("Status", "GraceExpiresAtUtc");
 
                     b.HasIndex("UserId", "StartUtc");
 

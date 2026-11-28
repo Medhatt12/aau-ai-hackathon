@@ -5,9 +5,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\SpacePulse.BuildingBlocks\SpacePulse.BuildingBlocks.csproj" />
-    <!-- Allowed arrows (feat-002 design §1): Bookings → Rooms.Contracts, Bookings → Identity.Contracts only (architecture tests). -->
+    <!-- Allowed arrows (feat-002 design §1, feat-003-004 design §1.3): Bookings → Rooms/Identity/Occupancy .Contracts only (architecture tests). -->
     <ProjectReference Include="..\SpacePulse.Modules.Rooms\SpacePulse.Modules.Rooms.csproj" />
     <ProjectReference Include="..\SpacePulse.Modules.Identity\SpacePulse.Modules.Identity.csproj" />
+    <ProjectReference Include="..\SpacePulse.Modules.Occupancy\SpacePulse.Modules.Occupancy.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SpacePulse.Modules.Bookings.Tests" />

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -65,8 +65,14 @@ def test_invalid_telemetry_fixtures_fail(validator: SchemaValidator, path) -> No
 
 
 def _factory(device_id: str, room_id: str = "orion") -> PayloadFactory:
-    ident = DeviceIdentity(device_id, room_id, "sim-0.1.0+presence@sim", ("occupancy", "sound", "item", "indicator"),
-                           "baseline-6-rooms", 42)
+    ident = DeviceIdentity(
+        device_id,
+        room_id,
+        "sim-0.1.0+presence@sim",
+        ("occupancy", "sound", "item", "indicator"),
+        "baseline-6-rooms",
+        42,
+    )
     return PayloadFactory(ident, 5, 10)
 
 
@@ -77,8 +83,12 @@ def test_generated_shapes_mirror_fixtures(validator: SchemaValidator) -> None:
     tel_fixture = _load(FIXTURE_DIR / "mqtt-telemetry-v1-valid-sim-occupancy-sound.json")
     lwt = f.lwt_status()
     online = f.online_status("connect")
-    tel = f.telemetry({"occupancy": {"state": "vacant", "confidence": 0.9},
-                       "sound": {"levelDbA": 34.5, "windowSec": 10, "calibrated": False}})
+    tel = f.telemetry(
+        {
+            "occupancy": {"state": "vacant", "confidence": 0.9},
+            "sound": {"levelDbA": 34.5, "windowSec": 10, "calibrated": False},
+        }
+    )
     assert set(online) == set(online_fixture)
     assert set(lwt) == set(lwt_fixture)
     assert set(tel) == set(tel_fixture)
@@ -87,11 +97,13 @@ def test_generated_shapes_mirror_fixtures(validator: SchemaValidator) -> None:
 
 def test_all_generated_payloads_valid_for_six_devices(config, validator: SchemaValidator) -> None:
     for dev in config.devices:
-        ident = DeviceIdentity(dev.device_id, dev.room_id, config.software_version, dev.capabilities,
-                               config.scenario, config.seed)
+        ident = DeviceIdentity(
+            dev.device_id, dev.room_id, config.software_version, dev.capabilities, config.scenario, config.seed
+        )
         f = PayloadFactory(ident, config.heartbeat_seconds, config.telemetry_seconds)
-        sensors = SensorModel(dev.device_id, config.seed, dev.capabilities, dev.occupied_probability,
-                              config.telemetry_seconds)
+        sensors = SensorModel(
+            dev.device_id, config.seed, dev.capabilities, dev.occupied_probability, config.telemetry_seconds
+        )
         lwt = f.lwt_status()
         assert validator.errors(STATUS, lwt) == []
         assert (lwt["state"], lwt["reason"], lwt["seq"]) == ("offline", "lwt", 0)
@@ -149,7 +161,7 @@ def test_unknown_topic_kind_rejected() -> None:
 
 
 def test_utc_time_format() -> None:
-    assert utc_now_iso(datetime(2026, 11, 27, 9, 40, 0, 123456, tzinfo=timezone.utc)) == "2026-11-27T09:40:00.123Z"
+    assert utc_now_iso(datetime(2026, 11, 27, 9, 40, 0, 123456, tzinfo=UTC)) == "2026-11-27T09:40:00.123Z"
 
 
 def test_sensor_model_is_deterministic_per_seed() -> None:

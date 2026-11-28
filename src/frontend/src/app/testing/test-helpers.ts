@@ -2,8 +2,9 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, EnvironmentProviders, Provider } from '@angular/core';
 import { provideRouter, Routes } from '@angular/router';
-import { Me } from '../contracts/rest-spacepulse-api-v1';
+import { ApiPaths, Me, Timers } from '../contracts/rest-spacepulse-api-v1';
 import { apiInterceptor } from '../core/http/api.interceptor';
+import { provideFakeHub } from './fake-hub';
 
 @Component({ selector: 'app-dummy', template: '' })
 export class DummyPage {}
@@ -18,7 +19,29 @@ export const FELIX: Me = {
 };
 
 export function testProviders(routes: Routes = DEFAULT_ROUTES): (Provider | EnvironmentProviders)[] {
-  return [provideRouter(routes), provideHttpClient(withInterceptors([apiInterceptor])), provideHttpClientTesting()];
+  return [
+    provideRouter(routes),
+    provideHttpClient(withInterceptors([apiInterceptor])),
+    provideHttpClientTesting(),
+    provideFakeHub(),
+  ];
+}
+
+/** S1 demo-stack timers (rest-api-v1 §2 example). */
+export const DEMO_TIMERS: Timers = {
+  timeZone: 'Europe/Vienna',
+  checkInLeadSeconds: 600,
+  gracePeriodSeconds: 60,
+  staleThresholdSeconds: 30,
+  overrides: ['gracePeriodSeconds'],
+};
+
+/** Answers every pending S1 request (TimersService caches the first success). */
+export function flushTimers(http: HttpTestingController, timers: Timers = DEMO_TIMERS): void {
+  http
+    .match(ApiPaths.settingsTimers)
+    .filter((req) => !req.cancelled)
+    .forEach((req) => req.flush(timers));
 }
 
 /** Flushes microtasks (promise chains inside services/guards). */

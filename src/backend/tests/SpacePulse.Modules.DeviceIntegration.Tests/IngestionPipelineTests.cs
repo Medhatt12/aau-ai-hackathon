@@ -33,7 +33,7 @@ public sealed class IngestionPipelineTests
         var harness = new IngestionHarness();
         harness.Time.Advance(TimeSpan.FromMinutes(5)); // device clock in the fixture is now 5 min behind
 
-        var result = harness.PublishFixture(Fixtures.StatusTopic(Orion), OnlineConnect);
+        var result = await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OnlineConnect);
 
         Assert.True(result.Accepted, result.RejectReason);
         var device = await harness.DeviceAsync(Orion);
@@ -48,7 +48,7 @@ public sealed class IngestionPipelineTests
     {
         var harness = new IngestionHarness();
 
-        var result = harness.PublishFixture(Fixtures.TelemetryTopic(Orion), OccupancySound);
+        var result = await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), OccupancySound);
 
         Assert.True(result.Accepted, result.RejectReason);
         Assert.Equal(DeviceConnection.Online, (await harness.DeviceAsync(Orion)).Connection);
@@ -58,10 +58,10 @@ public sealed class IngestionPipelineTests
     public async Task Offline_lwt_sets_device_offline_and_counts_as_seen()
     {
         var harness = new IngestionHarness();
-        Assert.True(harness.PublishFixture(Fixtures.StatusTopic(Orion), OnlineConnect).Accepted);
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OnlineConnect)).Accepted);
         harness.Time.Advance(TimeSpan.FromSeconds(20));
 
-        var result = harness.PublishFixture(Fixtures.StatusTopic(Orion), OfflineLwt);
+        var result = await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OfflineLwt);
 
         Assert.True(result.Accepted, result.RejectReason);
         var device = await harness.DeviceAsync(Orion);
@@ -74,7 +74,7 @@ public sealed class IngestionPipelineTests
     {
         var harness = new IngestionHarness();
 
-        Assert.True(harness.PublishFixture(Fixtures.StatusTopic(Orion), OfflineLwt).Accepted);
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OfflineLwt)).Accepted);
 
         Assert.Equal(DeviceConnection.Offline, (await harness.DeviceAsync(Orion)).Connection);
     }
@@ -83,7 +83,7 @@ public sealed class IngestionPipelineTests
     public async Task Device_becomes_offline_when_last_seen_is_older_than_stale_threshold()
     {
         var harness = new IngestionHarness();
-        Assert.True(harness.PublishFixture(Fixtures.StatusTopic(Orion), OnlineConnect).Accepted);
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OnlineConnect)).Accepted);
 
         harness.Time.Advance(TimeSpan.FromSeconds(30));
         Assert.Equal(DeviceConnection.Online, (await harness.DeviceAsync(Orion)).Connection); // boundary: not "> 30 s" yet
@@ -96,7 +96,7 @@ public sealed class IngestionPipelineTests
     public async Task Heartbeat_after_lwt_from_new_boot_brings_device_back_online()
     {
         var harness = new IngestionHarness();
-        Assert.True(harness.PublishFixture(Fixtures.StatusTopic(Orion), OfflineLwt).Accepted);
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OfflineLwt)).Accepted);
         harness.Time.Advance(TimeSpan.FromSeconds(10));
 
         var reconnect = Fixtures.Mutate(OnlineConnect, o =>
@@ -104,7 +104,7 @@ public sealed class IngestionPipelineTests
             o["messageId"] = Guid.NewGuid().ToString();
             o["bootId"] = Guid.NewGuid().ToString();
         });
-        var result = harness.Publish(Fixtures.StatusTopic(Orion), reconnect);
+        var result = await harness.PublishAsync(Fixtures.StatusTopic(Orion), reconnect);
 
         Assert.True(result.Accepted, result.RejectReason);
         Assert.Equal(DeviceConnection.Online, (await harness.DeviceAsync(Orion)).Connection);
@@ -120,7 +120,7 @@ public sealed class IngestionPipelineTests
             o["roomId"] = "zeta";
         });
 
-        var result = harness.Publish(Fixtures.StatusTopic("sim-zeta-01"), payload);
+        var result = await harness.PublishAsync(Fixtures.StatusTopic("sim-zeta-01"), payload);
 
         Assert.False(result.Accepted);
         Assert.Equal(RejectReasons.UnknownDevice, result.RejectReason);
@@ -133,7 +133,7 @@ public sealed class IngestionPipelineTests
         var harness = new IngestionHarness();
         harness.Registry.Load(DeviceSeed.Create().Select(d => { d.Active = d.DeviceId != Orion; return d; }));
 
-        var result = harness.PublishFixture(Fixtures.StatusTopic(Orion), OnlineConnect);
+        var result = await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OnlineConnect);
 
         Assert.Equal(RejectReasons.UnknownDevice, result.RejectReason);
         Assert.DoesNotContain(await harness.Queries.ListAsync(CancellationToken.None), d => d.DeviceId == Orion);
@@ -144,7 +144,7 @@ public sealed class IngestionPipelineTests
     {
         var harness = new IngestionHarness();
 
-        var result = harness.PublishFixture(Fixtures.StatusTopic("sim-lyra-01"), OnlineConnect);
+        var result = await harness.PublishFixtureAsync(Fixtures.StatusTopic("sim-lyra-01"), OnlineConnect);
 
         Assert.Equal(RejectReasons.Identity, result.RejectReason);
         Assert.Equal(DeviceConnection.Unknown, (await harness.DeviceAsync("sim-lyra-01")).Connection);
@@ -156,37 +156,37 @@ public sealed class IngestionPipelineTests
     {
         var harness = new IngestionHarness();
 
-        var result = harness.PublishFixture(Fixtures.TelemetryTopic(Orion), "mqtt-telemetry-v1-invalid-i09-room-mismatch.json");
+        var result = await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), "mqtt-telemetry-v1-invalid-i09-room-mismatch.json");
 
         Assert.Equal(RejectReasons.RoomMismatch, result.RejectReason);
         Assert.Equal(DeviceConnection.Unknown, (await harness.DeviceAsync(Orion)).Connection);
     }
 
     [Fact]
-    public void Source_mismatch_with_registry_evidence_class_is_rejected()
+    public async Task Source_mismatch_with_registry_evidence_class_is_rejected()
     {
         // Fixture context: pse84-orion-01 registered as SIMULATED while the payload says "physical".
         var harness = new IngestionHarness(new RegisteredDevice { DeviceId = "pse84-orion-01", RoomId = "orion", EvidenceClass = EvidenceClasses.Simulated });
 
-        var result = harness.PublishFixture(Fixtures.TelemetryTopic("pse84-orion-01"), "mqtt-telemetry-v1-invalid-i12-source-registry-mismatch.json");
+        var result = await harness.PublishFixtureAsync(Fixtures.TelemetryTopic("pse84-orion-01"), "mqtt-telemetry-v1-invalid-i12-source-registry-mismatch.json");
 
         Assert.Equal(RejectReasons.SourceMismatch, result.RejectReason);
     }
 
     [Fact]
-    public void Physical_device_registered_as_hw_physical_is_accepted()
+    public async Task Physical_device_registered_as_hw_physical_is_accepted()
     {
         var harness = new IngestionHarness(new RegisteredDevice { DeviceId = "pse84-orion-01", RoomId = "orion", EvidenceClass = EvidenceClasses.HwPhysical });
 
-        Assert.True(harness.PublishFixture(Fixtures.TelemetryTopic("pse84-orion-01"), "mqtt-telemetry-v1-valid-physical-presence.json").Accepted);
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.TelemetryTopic("pse84-orion-01"), "mqtt-telemetry-v1-valid-physical-presence.json")).Accepted);
     }
 
     [Fact]
-    public void Truncated_payload_is_rejected_as_malformed()
+    public async Task Truncated_payload_is_rejected_as_malformed()
     {
         var harness = new IngestionHarness();
 
-        var result = harness.PublishFixture(Fixtures.TelemetryTopic(Orion), "mqtt-telemetry-v1-invalid-i06-truncated.txt");
+        var result = await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), "mqtt-telemetry-v1-invalid-i06-truncated.txt");
 
         Assert.Equal(RejectReasons.Malformed, result.RejectReason);
     }
@@ -194,28 +194,28 @@ public sealed class IngestionPipelineTests
     [Theory]
     [InlineData("mqtt-telemetry-v1-invalid-i02-raw-audio-field.json")]
     [InlineData("mqtt-telemetry-v1-invalid-i05-devicetime-offset.json")]
-    public void Schema_invalid_telemetry_is_rejected(string fixture)
+    public async Task Schema_invalid_telemetry_is_rejected(string fixture)
     {
         var harness = new IngestionHarness();
 
-        Assert.Equal(RejectReasons.Schema, harness.PublishFixture(Fixtures.TelemetryTopic(Orion), fixture).RejectReason);
+        Assert.Equal(RejectReasons.Schema, (await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), fixture)).RejectReason);
     }
 
     [Fact]
-    public void Status_payload_on_telemetry_topic_is_rejected_by_schema()
+    public async Task Status_payload_on_telemetry_topic_is_rejected_by_schema()
     {
         var harness = new IngestionHarness();
 
-        Assert.Equal(RejectReasons.Schema, harness.PublishFixture(Fixtures.TelemetryTopic(Orion), OnlineConnect).RejectReason);
+        Assert.Equal(RejectReasons.Schema, (await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), OnlineConnect)).RejectReason);
     }
 
     [Fact]
-    public void Oversize_payload_is_rejected_before_parsing()
+    public async Task Oversize_payload_is_rejected_before_parsing()
     {
         var harness = new IngestionHarness();
         var payload = Encoding.UTF8.GetBytes(new string(' ', 3000) + "{}");
 
-        Assert.Equal(RejectReasons.Oversize, harness.Publish(Fixtures.TelemetryTopic(Orion), payload).RejectReason);
+        Assert.Equal(RejectReasons.Oversize, (await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), payload)).RejectReason);
     }
 
     [Theory]
@@ -223,63 +223,63 @@ public sealed class IngestionPipelineTests
     [InlineData("spacepulse/v1/other/devices/sim-orion-01/status")]
     [InlineData("spacepulse/v1/aau/devices/SIM-ORION-01/status")]
     [InlineData("spacepulse/v1/aau/devices/sim-orion-01/status/extra")]
-    public void Unexpected_topic_is_rejected(string topic)
+    public async Task Unexpected_topic_is_rejected(string topic)
     {
         var harness = new IngestionHarness();
 
-        Assert.Equal(RejectReasons.Topic, harness.PublishFixture(topic, OnlineConnect).RejectReason);
+        Assert.Equal(RejectReasons.Topic, (await harness.PublishFixtureAsync(topic, OnlineConnect)).RejectReason);
     }
 
     [Fact]
-    public void Duplicate_message_id_is_dropped()
+    public async Task Duplicate_message_id_is_dropped()
     {
         var harness = new IngestionHarness();
-        Assert.True(harness.PublishFixture(Fixtures.TelemetryTopic(Orion), OccupancySound).Accepted);
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), OccupancySound)).Accepted);
 
-        Assert.Equal(RejectReasons.Duplicate, harness.PublishFixture(Fixtures.TelemetryTopic(Orion), OccupancySound).RejectReason);
+        Assert.Equal(RejectReasons.Duplicate, (await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), OccupancySound)).RejectReason);
     }
 
     [Fact]
-    public void Lower_sequence_from_same_boot_is_rejected_as_out_of_order()
+    public async Task Lower_sequence_from_same_boot_is_rejected_as_out_of_order()
     {
         var harness = new IngestionHarness();
-        Assert.True(harness.PublishFixture(Fixtures.TelemetryTopic(Orion), OccupancySound).Accepted); // seq 42
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), OccupancySound)).Accepted); // seq 42
         var older = Fixtures.Mutate(OccupancySound, o =>
         {
             o["messageId"] = Guid.NewGuid().ToString();
             o["seq"] = 41;
         });
 
-        Assert.Equal(RejectReasons.OutOfOrder, harness.Publish(Fixtures.TelemetryTopic(Orion), older).RejectReason);
+        Assert.Equal(RejectReasons.OutOfOrder, (await harness.PublishAsync(Fixtures.TelemetryTopic(Orion), older)).RejectReason);
     }
 
     [Fact]
     public async Task Message_from_superseded_boot_is_rejected_as_stale_boot()
     {
         var harness = new IngestionHarness();
-        Assert.True(harness.PublishFixture(Fixtures.StatusTopic(Orion), OnlineConnect).Accepted); // boot A
+        Assert.True((await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OnlineConnect)).Accepted); // boot A
         harness.Time.Advance(TimeSpan.FromSeconds(5));
         var bootB = Fixtures.Mutate(OnlineConnect, o =>
         {
             o["messageId"] = Guid.NewGuid().ToString();
             o["bootId"] = Guid.NewGuid().ToString();
         });
-        Assert.True(harness.Publish(Fixtures.StatusTopic(Orion), bootB).Accepted);
+        Assert.True((await harness.PublishAsync(Fixtures.StatusTopic(Orion), bootB)).Accepted);
         harness.Time.Advance(TimeSpan.FromSeconds(5));
 
         // Late LWT of boot A must not flip the device offline.
-        var result = harness.PublishFixture(Fixtures.StatusTopic(Orion), OfflineLwt);
+        var result = await harness.PublishFixtureAsync(Fixtures.StatusTopic(Orion), OfflineLwt);
 
         Assert.Equal(RejectReasons.StaleBoot, result.RejectReason);
         Assert.Equal(DeviceConnection.Online, (await harness.DeviceAsync(Orion)).Connection);
     }
 
     [Fact]
-    public void Rejections_log_reason_and_device_id_but_no_payload()
+    public async Task Rejections_log_reason_and_device_id_but_no_payload()
     {
         var harness = new IngestionHarness();
 
-        harness.PublishFixture(Fixtures.TelemetryTopic(Orion), "mqtt-telemetry-v1-invalid-i09-room-mismatch.json");
+        await harness.PublishFixtureAsync(Fixtures.TelemetryTopic(Orion), "mqtt-telemetry-v1-invalid-i09-room-mismatch.json");
 
         var entry = Assert.Single(harness.Logs.Entries);
         Assert.Contains("room_mismatch", entry, StringComparison.Ordinal);

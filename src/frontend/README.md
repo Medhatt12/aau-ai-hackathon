@@ -14,6 +14,14 @@ nvm use            # or put Node 24 first on PATH
 node -v            # v24.x
 ```
 
+On the shared dev machine Node 24 is installed (not as the default) at
+`%LOCALAPPDATA%\node-lts\node-v24.22.3-win-x64`; prepend it to `PATH` in each shell:
+
+```powershell
+$env:PATH = "$env:LOCALAPPDATA\node-lts\node-v24.22.3-win-x64;$env:PATH"
+node -v            # v24.22.3
+```
+
 ## Install
 
 ```powershell
@@ -31,6 +39,18 @@ npm start          # ng serve → http://localhost:4200
 (`changeOrigin: false`, so the backend sees the browser's `Host`/`Origin` as required by the
 ADR-0007 origin/CSRF check). Start the backend first; without it the app shows the
 "Can't reach SpacePulse" banner (no mock data is used).
+
+The backend's origin check (ADR-0007 CSRF rule, and the hub's WebSocket origin check) only accepts its configured
+origin, so for `ng serve` start the backend with the dev-server origin allowed (ARCH-DEC-ITER02-32, design
+feat-003-004 §13):
+
+```powershell
+$env:SpacePulse__Security__AllowedOrigin = "http://localhost:4200"   # = SpacePulse:Security:AllowedOrigin
+```
+
+(or set it in the backend's `appsettings.Development.json`; never in compose/production config). Without it,
+state-changing calls (sign-in, booking) and the live-updates hub connection are rejected with 403
+`request.origin-invalid`. `proxy.conf.json` also forwards `/hubs/**` with `ws: true` for the SignalR WebSocket.
 
 Routes: `/sign-in`, `/` (→ `/rooms`), `/rooms` (Find a room: search, results, booking dialog;
 `?date=YYYY-MM-DD&start=HH:mm&end=HH:mm&people=n`), `/rooms/:roomId?date=` (room day schedule; FacilityManager
@@ -51,6 +71,10 @@ interpolation (SR-BKG-14).
 ```powershell
 npm test           # = ng test --watch=false (headless, single run)
 ```
+
+`vitest-base.config.mts` (wired via `angular.json` → `test.options.runnerConfig`) raises the per-test timeout to
+20 s: the first test of each spec file pays a one-off ~1 s cold start (jsdom + first Angular render) that grows
+to 3–5 s when the full suite runs in parallel on a busy machine. No test relies on the timeout firing.
 
 ## Build (production)
 

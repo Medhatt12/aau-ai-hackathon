@@ -107,6 +107,9 @@ services:
       SpacePulse__DemoUsers__2__DisplayName: Felix
       SpacePulse__DemoUsers__2__Role: FacilityManager
       SpacePulse__DemoUsers__2__Password: ${SPACEPULSE_DEMO_PASSWORD_FELIX:-}
+      # ITER-02 (design §7): demo grace timer. Backend validates 30-3600 s at startup
+      # (fails fast otherwise); app default 600 s. CheckInLead / StaleThreshold keep defaults.
+      SpacePulse__Timers__GracePeriodSeconds: ${SPACEPULSE_GRACE_PERIOD_SECONDS:-60}
     volumes:
       # SQLite file (owned by the non-root app user, pre-created in the image).
       - backend-data:/data
@@ -173,7 +176,12 @@ services:
     environment:
       SIM_MQTT_HOST: broker
       SIM_MQTT_PORT: "1883"
-      SIM_CONFIG: /app/scenarios/baseline-6-rooms.json
+      # ITER-02: bundled scenario by name (^[a-z0-9-]{1,40}$, resolved as
+      # $SIM_SCENARIO_DIR/<name>.json; takes precedence over SIM_CONFIG). Default demo
+      # scenario: ghost-booking (720 s loop). Use SIM_SCENARIO=baseline-6-rooms for the
+      # ITER-01 behaviour.
+      SIM_SCENARIO: ${SIM_SCENARIO:-ghost-booking}
+      SIM_SCENARIO_DIR: /app/scenarios
       SIM_SCHEMA_DIR: /app/schemas
       SIM_HEALTH_FILE: /tmp/spacepulse-sim.heartbeat
       <<: *device-passwords

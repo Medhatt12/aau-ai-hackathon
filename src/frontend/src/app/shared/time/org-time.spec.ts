@@ -4,13 +4,18 @@ import {
   currentSlotMinutes,
   formatLocalDate,
   formatOrgClock,
+  formatOrgClockSeconds,
   formatOrgDate,
   formatOrgRange,
   localDateOf,
   localMinutesOf,
   localToUtc,
   minutesToClock,
+  ORG_TIME_ZONE,
+  orgCity,
+  orgTimeZone,
   parseLocalDate,
+  setOrgTimeZone,
 } from './org-time';
 
 describe('org-time (Europe/Vienna, DST-safe)', () => {
@@ -63,5 +68,23 @@ describe('org-time (Europe/Vienna, DST-safe)', () => {
   it('computes the current 15-min slot (13:20 → 13:15)', () => {
     expect(currentSlotMinutes(new Date('2026-12-01T12:20:00Z'))).toBe(13 * 60 + 15);
     expect(currentSlotMinutes(new Date('2026-12-01T12:15:00Z'))).toBe(13 * 60 + 15);
+  });
+
+  it('formats HH:mm:ss for the live board', () => {
+    expect(formatOrgClockSeconds('2026-11-27T09:10:31.900Z')).toBe('10:10:31');
+  });
+
+  it('S1 timeZone replaces the default zone (design §10); invalid zones are ignored; city for the search hint', () => {
+    try {
+      expect(setOrgTimeZone('Not/AZone')).toBe(false);
+      expect(orgTimeZone()).toBe(ORG_TIME_ZONE);
+      expect(orgCity()).toBe('Vienna');
+      expect(setOrgTimeZone('America/New_York')).toBe(true);
+      expect(formatOrgClock('2026-12-01T15:30:00Z')).toBe('10:30');
+      expect(localToUtc('2026-12-01', 10 * 60 + 30).toISOString()).toBe('2026-12-01T15:30:00.000Z');
+      expect(orgCity()).toBe('New York');
+    } finally {
+      setOrgTimeZone(ORG_TIME_ZONE);
+    }
   });
 });

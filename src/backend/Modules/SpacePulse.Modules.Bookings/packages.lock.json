@@ -105,6 +105,13 @@
           "SpacePulse.BuildingBlocks": "[1.0.0, )"
         }
       },
+      "spacepulse.modules.occupancy": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )",
+          "SpacePulse.BuildingBlocks": "[1.0.0, )"
+        }
+      },
       "spacepulse.modules.rooms": {
         "type": "Project",
         "dependencies": {

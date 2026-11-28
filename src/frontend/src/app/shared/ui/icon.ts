@@ -29,6 +29,21 @@ const ICONS = {
   calendar: [...calendarBase],
   'calendar-check': [...calendarBase, { t: 'path', d: 'm9 16 2 2 4-4' }],
   'calendar-x': [...calendarBase, { t: 'path', d: 'm14 14-4 4' }, { t: 'path', d: 'm10 14 4 4' }],
+  'calendar-clock': [
+    { t: 'path', d: 'M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5' },
+    { t: 'path', d: 'M16 2v4' },
+    { t: 'path', d: 'M8 2v4' },
+    { t: 'path', d: 'M3 10h5' },
+    { t: 'path', d: 'M17.5 17.5 16 16.3V14' },
+    { t: 'circle', cx: 16, cy: 16, r: 6 },
+  ],
+  'circle-dot': [circle10, { t: 'circle', cx: 12, cy: 12, r: 1 }],
+  hourglass: [
+    { t: 'path', d: 'M5 22h14' },
+    { t: 'path', d: 'M5 2h14' },
+    { t: 'path', d: 'M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22' },
+    { t: 'path', d: 'M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2' },
+  ],
   lock: [
     { t: 'rect', x: 3, y: 11, w: 18, h: 11, rx: 2 },
     { t: 'path', d: 'M7 11V7a5 5 0 0 1 10 0v4' },

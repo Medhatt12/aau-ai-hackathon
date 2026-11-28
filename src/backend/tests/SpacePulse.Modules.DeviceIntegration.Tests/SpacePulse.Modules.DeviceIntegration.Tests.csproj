@@ -16,9 +16,11 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="MQTTnet.Server" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Modules\SpacePulse.Modules.DeviceIntegration\SpacePulse.Modules.DeviceIntegration.csproj" />
+    <ProjectReference Include="..\..\Modules\SpacePulse.Modules.Occupancy\SpacePulse.Modules.Occupancy.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Shared contract fixtures (single source: docs/architecture/contracts/fixtures). -->

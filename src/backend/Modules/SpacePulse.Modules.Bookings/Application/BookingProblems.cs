@@ -92,4 +92,23 @@ internal static class BookingProblems
 
     public static BookingError NoLongerCancellable() =>
         new(StatusCodes.Status409Conflict, InvalidState, "Booking can no longer be cancelled");
+
+    // B5 (design §4.5, rest-api-v1 §3 ITER-02-A1). {HH:mm} = org-local time (24 h).
+    public const string CheckInNotOpen = "booking.check-in-not-open";
+    public const string CheckInClosed = "booking.check-in-closed";
+
+    public static BookingError CheckInNotOpenError(string localOpens) =>
+        new(StatusCodes.Status409Conflict, CheckInNotOpen, $"Check-in opens at {localOpens}");
+
+    public static BookingError CheckInClosedError(string localGraceExpiry) =>
+        new(StatusCodes.Status409Conflict, CheckInClosed, $"Check-in closed at {localGraceExpiry}");
+
+    public static BookingError WasReleased() =>
+        new(StatusCodes.Status409Conflict, InvalidState, "Booking was released");
+
+    public static BookingError WasCancelled() =>
+        new(StatusCodes.Status409Conflict, InvalidState, "Booking was cancelled");
+
+    public static BookingError NoLongerCheckInable() =>
+        new(StatusCodes.Status409Conflict, InvalidState, "Booking can no longer be checked in");
 }

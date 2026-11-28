@@ -1,0 +1,44 @@
+{
+  "scenario": "ghost-booking",
+  "description": "ITER-02 demo (PO-DEC-ITER02-9): Orion+Vega vacant throughout, Polaris offline 120-330 s, Lyra toggles every 45 s; 720 s cycle, repeats without reconnect/reboot (bootIds unchanged).",
+  "orgId": "aau",
+  "softwareVersion": "sim-0.1.0+presence@sim",
+  "devices": [
+    { "deviceId": "sim-orion-01", "roomId": "orion", "capabilities": ["occupancy", "sound", "item", "indicator"], "initialOccupancy": "vacant" },
+    { "deviceId": "sim-vega-01", "roomId": "vega", "capabilities": ["occupancy", "sound", "item", "indicator"], "initialOccupancy": "vacant" },
+    { "deviceId": "sim-lyra-01", "roomId": "lyra", "capabilities": ["occupancy", "sound", "item", "indicator"], "initialOccupancy": "occupied" },
+    { "deviceId": "sim-nova-01", "roomId": "nova", "capabilities": ["occupancy", "sound", "item", "indicator"], "initialOccupancy": "occupied" },
+    { "deviceId": "sim-polaris-01", "roomId": "polaris", "capabilities": ["occupancy", "sound", "item", "indicator"], "initialOccupancy": "vacant" },
+    { "deviceId": "sim-cygnus-01", "roomId": "cygnus", "capabilities": ["occupancy", "sound", "item", "indicator"], "initialOccupancy": "occupied" }
+  ],
+  "script": {
+    "durationSeconds": 720,
+    "repeat": true,
+    "steps": [
+      {"at": 0, "room": "orion", "action": "occupancy", "state": "vacant"},
+      {"at": 0, "room": "vega", "action": "occupancy", "state": "vacant"},
+      {"at": 0, "room": "nova", "action": "occupancy", "state": "occupied"},
+      {"at": 0, "room": "polaris", "action": "occupancy", "state": "vacant"},
+      {"at": 0, "room": "cygnus", "action": "occupancy", "state": "occupied"},
+      {"at": 0, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 45, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 90, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 120, "room": "polaris", "action": "device-offline", "mode": "graceful"},
+      {"at": 135, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 180, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 225, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 270, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 315, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 330, "room": "polaris", "action": "device-online"},
+      {"at": 360, "room": "cygnus", "action": "occupancy", "state": "vacant"},
+      {"at": 360, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 405, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 450, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 495, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 540, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 585, "room": "lyra", "action": "occupancy", "state": "vacant"},
+      {"at": 630, "room": "lyra", "action": "occupancy", "state": "occupied"},
+      {"at": 675, "room": "lyra", "action": "occupancy", "state": "vacant"}
+    ]
+  }
+}

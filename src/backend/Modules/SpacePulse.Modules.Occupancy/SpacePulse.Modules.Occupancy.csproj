@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Occupancy references no module (design §1: no cycle; sensors and messages are pushed by DeviceIntegration). -->
+    <ProjectReference Include="..\..\SpacePulse.BuildingBlocks\SpacePulse.BuildingBlocks.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpacePulse.Modules.Occupancy.Tests" />
+  </ItemGroup>
+</Project>

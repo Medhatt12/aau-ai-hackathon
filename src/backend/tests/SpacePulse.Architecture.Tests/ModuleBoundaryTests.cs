@@ -5,12 +5,13 @@ using NetArchTest.Rules;
 using SpacePulse.Modules.Bookings;
 using SpacePulse.Modules.DeviceIntegration;
 using SpacePulse.Modules.Identity;
+using SpacePulse.Modules.Occupancy;
 using SpacePulse.Modules.Rooms;
 using Xunit;
 
 namespace SpacePulse.Architecture.Tests;
 
-/// <summary>Module boundary rules (guidelines §2/§3, ADR-0003, feat-002 design §1).</summary>
+/// <summary>Module boundary rules (guidelines §2/§3, ADR-0003, feat-002 design §1, feat-003-004 design §1.3).</summary>
 public sealed class ModuleBoundaryTests
 {
     private static readonly (string Name, Assembly Assembly)[] Modules =
@@ -18,13 +19,18 @@ public sealed class ModuleBoundaryTests
         ("Identity", typeof(IdentityModule).Assembly),
         ("Rooms", typeof(RoomsModule).Assembly),
         ("DeviceIntegration", typeof(DeviceIntegrationModule).Assembly),
+        ("Occupancy", typeof(OccupancyModule).Assembly),
         ("Bookings", typeof(BookingsModule).Assembly),
     ];
 
-    /// <summary>Allowed cross-module arrows (feat-002 design §1): only to the target's <c>Contracts</c>. All other modules: none.</summary>
+    /// <summary>
+    /// Allowed cross-module arrows (feat-002 design §1, feat-003-004 design §1.3): only to the target's <c>Contracts</c>.
+    /// All other modules (incl. Occupancy): none.
+    /// </summary>
     private static readonly Dictionary<string, string[]> AllowedArrows = new(StringComparer.Ordinal)
     {
-        ["Bookings"] = ["Rooms", "Identity"],
+        ["Bookings"] = ["Rooms", "Identity", "Occupancy"],
+        ["DeviceIntegration"] = ["Occupancy"],
     };
 
     /// <summary>Internal sub-namespaces (NetArchTest matches namespace prefixes, so they are listed explicitly).</summary>
@@ -78,13 +84,27 @@ public sealed class ModuleBoundaryTests
     }
 
     [Fact]
-    public void Rooms_and_identity_do_not_depend_on_bookings()
+    public void Reverse_arrows_do_not_exist()
     {
-        foreach (var module in new[] { "Rooms", "Identity" })
+        // Design §1.3 item 3: Rooms, Identity, Occupancy → no Bookings; Occupancy → no DeviceIntegration (no cycle).
+        foreach (var module in new[] { "Rooms", "Identity", "Occupancy" })
         {
             var result = Types.InAssembly(AssemblyOf(module)).ShouldNot().HaveDependencyOnAny("SpacePulse.Modules.Bookings").GetResult();
             Assert.True(result.IsSuccessful, Describe(result));
         }
+
+        var occupancy = Types.InAssembly(AssemblyOf("Occupancy")).ShouldNot().HaveDependencyOnAny("SpacePulse.Modules.DeviceIntegration").GetResult();
+        Assert.True(occupancy.IsSuccessful, Describe(occupancy));
+    }
+
+    [Theory]
+    [MemberData(nameof(ModuleNames))]
+    public void Modules_do_not_depend_on_SignalR(string module)
+    {
+        // Design §1.3 item 4 (D5): only SpacePulse.Host references Microsoft.AspNetCore.SignalR.
+        var result = Types.InAssembly(AssemblyOf(module)).ShouldNot().HaveDependencyOnAny("Microsoft.AspNetCore.SignalR").GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
     }
 
     [Theory]

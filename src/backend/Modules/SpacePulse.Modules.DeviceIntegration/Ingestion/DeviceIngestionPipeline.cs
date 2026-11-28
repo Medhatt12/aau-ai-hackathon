@@ -3,17 +3,21 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SpacePulse.BuildingBlocks;
 using SpacePulse.Modules.DeviceIntegration.Application;
 using SpacePulse.Modules.DeviceIntegration.Domain;
+using SpacePulse.Modules.Occupancy.Contracts;
 
 namespace SpacePulse.Modules.DeviceIntegration.Ingestion;
 
 /// <summary>One inbound MQTT application message (transport-agnostic so ingestion is testable in memory).</summary>
 /// <param name="Topic">MQTT topic.</param>
 /// <param name="Payload">Raw UTF-8 JSON payload.</param>
-/// <param name="Retained">Broker retain flag. ITER-01: retained replay must not set occupancy.</param>
-// ITER-01: retained replay must not set occupancy
+/// <param name="Retained">
+/// Broker retain flag: retained telemetry is rejected (<c>retained</c>, ARCH-DEC-ITER02-22); retained status never sets
+/// occupancy and never writes evidence.
+/// </param>
 internal sealed record DeviceMessage(string Topic, ReadOnlyMemory<byte> Payload, bool Retained = false);
 
 internal sealed record IngestionResult(bool Accepted, string? RejectReason, string? DeviceId)
@@ -26,6 +30,7 @@ internal sealed record IngestionResult(bool Accepted, string? RejectReason, stri
 /// <summary>Reject reason codes (mqtt:telemetry@v1 §4).</summary>
 internal static class RejectReasons
 {
+    public const string Retained = "retained";
     public const string Topic = "topic";
     public const string Oversize = "oversize";
     public const string Malformed = "malformed";
@@ -39,20 +44,23 @@ internal static class RejectReasons
     public const string StaleBoot = "stale_boot";
 }
 
-/// <summary>Consumer of device messages; the MQTT adapter is the production source.</summary>
+/// <summary>Consumer of device messages; the MQTT adapter is the production source (awaited per message, design §1.4).</summary>
 internal interface IDeviceMessageSink
 {
-    IngestionResult Handle(DeviceMessage message);
+    Task<IngestionResult> HandleAsync(DeviceMessage message, CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// ITER-00 ingress pipeline for status + telemetry: size → topic → JSON → schema → identity → registry
-/// (active, room, source) → duplicate → ordering → apply (lastSeen = backend receipt time, software version,
-/// last status). Occupancy derivation is ITER-01+.
+/// Ingress pipeline for status + telemetry (mqtt:telemetry@v1 §4): topic → retain flag (telemetry) → size → JSON → schema
+/// → identity → registry (active, room, source) → duplicate → ordering → apply (lastSeen = backend receipt time,
+/// software version, last status) → occupancy evidence (design §2.1): only registered, active, room-matching devices
+/// ever reach <see cref="IOccupancyIngestion"/>.
 /// </summary>
 internal sealed partial class DeviceIngestionPipeline(
     DeviceRegistry registry,
     DeviceStateStore store,
+    IOccupancyIngestion occupancy,
+    IOptions<DeviceTimerOptions> timers,
     TimeProvider timeProvider,
     ILogger<DeviceIngestionPipeline> logger) : IDeviceMessageSink
 {
@@ -75,19 +83,36 @@ internal sealed partial class DeviceIngestionPipeline(
         Telemetry,
     }
 
-    public IngestionResult Handle(DeviceMessage message)
+    public async Task<IngestionResult> HandleAsync(DeviceMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var receivedAt = timeProvider.GetUtcNow();
+        var (result, work) = Process(message, timeProvider.GetUtcNow());
+        if (work is not null)
+        {
+            // Outside the registry/ordering lock. The adapter awaits each message, so per-device order is preserved.
+            await work(occupancy, cancellationToken);
+        }
 
+        return result;
+    }
+
+    /// <summary>Validation and ordering (synchronous, under the tracking lock) plus the occupancy call to make, if any.</summary>
+    private (IngestionResult Result, Func<IOccupancyIngestion, CancellationToken, Task>? Work) Process(DeviceMessage message, DateTimeOffset receivedAt)
+    {
         if (!TryParseTopic(message.Topic, out var topicDeviceId, out var kind))
         {
-            return Reject(RejectReasons.Topic, null);
+            return (Reject(RejectReasons.Topic, null), null);
+        }
+
+        // Step 0 (ARCH-DEC-ITER02-22, SR-OCC-01): retained telemetry is rejected before any payload check.
+        if (kind == Kind.Telemetry && message.Retained)
+        {
+            return (Reject(RejectReasons.Retained, topicDeviceId), null);
         }
 
         if (message.Payload.Length > MaxPayloadBytes)
         {
-            return Reject(RejectReasons.Oversize, topicDeviceId);
+            return (Reject(RejectReasons.Oversize, topicDeviceId), null);
         }
 
         JsonDocument document;
@@ -97,7 +122,7 @@ internal sealed partial class DeviceIngestionPipeline(
         }
         catch (JsonException)
         {
-            return Reject(RejectReasons.Malformed, topicDeviceId);
+            return (Reject(RejectReasons.Malformed, topicDeviceId), null);
         }
 
         using (document)
@@ -105,36 +130,35 @@ internal sealed partial class DeviceIngestionPipeline(
             var root = document.RootElement;
             if (!ContractSchemas.IsValid(kind == Kind.Status ? ContractSchemas.Status : ContractSchemas.Telemetry, root))
             {
-                return Reject(RejectReasons.Schema, topicDeviceId);
+                return (Reject(RejectReasons.Schema, topicDeviceId), null);
             }
 
             var envelope = Envelope.Read(root);
             if (!string.Equals(envelope.DeviceId, topicDeviceId, StringComparison.Ordinal))
             {
-                return Reject(RejectReasons.Identity, topicDeviceId);
+                return (Reject(RejectReasons.Identity, topicDeviceId), null);
             }
 
             var device = registry.Find(envelope.DeviceId);
             if (device is null || !device.Active)
             {
-                return Reject(RejectReasons.UnknownDevice, topicDeviceId);
+                return (Reject(RejectReasons.UnknownDevice, topicDeviceId), null);
             }
 
             if (!string.Equals(envelope.RoomId, device.RoomId, StringComparison.Ordinal))
             {
-                return Reject(RejectReasons.RoomMismatch, topicDeviceId);
+                return (Reject(RejectReasons.RoomMismatch, topicDeviceId), null);
             }
 
             if (!string.Equals(envelope.Source, device.ExpectedSource, StringComparison.Ordinal))
             {
-                return Reject(RejectReasons.SourceMismatch, topicDeviceId);
+                return (Reject(RejectReasons.SourceMismatch, topicDeviceId), null);
             }
 
             var isOffline = kind == Kind.Status && envelope.State == "offline";
             var isLwt = isOffline && envelope.Reason == "lwt";
-            var eventTime = envelope.TimeSynced && (envelope.DeviceTime - receivedAt).Duration() <= MaxClockSkew
-                ? envelope.DeviceTime
-                : receivedAt;
+            var clockSkew = !envelope.TimeSynced || (envelope.DeviceTime - receivedAt).Duration() > MaxClockSkew;
+            var eventTime = clockSkew ? receivedAt : envelope.DeviceTime;
 
             lock (gate)
             {
@@ -146,23 +170,48 @@ internal sealed partial class DeviceIngestionPipeline(
 
                 if (!track.TryRemember(envelope.MessageId, receivedAt))
                 {
-                    return Reject(RejectReasons.Duplicate, topicDeviceId);
+                    return (Reject(RejectReasons.Duplicate, topicDeviceId), null); // normal QoS 1 redelivery: no evidence row
                 }
 
                 var orderingReject = track.CheckOrdering(kind, envelope.BootId, envelope.Seq, eventTime, isLwt);
                 if (orderingReject is not null)
                 {
-                    return Reject(orderingReject, topicDeviceId);
+                    var rejected = Reject(orderingReject, topicDeviceId);
+                    if (message.Retained)
+                    {
+                        return (rejected, null); // retained replay is history, not live evidence
+                    }
+
+                    var incident = new QualityIncident(envelope.DeviceId, device.RoomId, envelope.BootId, receivedAt, orderingReject);
+                    return (rejected, (sink, ct) => sink.RecordQualityIncidentAsync(incident, ct));
                 }
 
                 var previous = store.Get(envelope.DeviceId);
                 var lastStatusOffline = kind == Kind.Status ? isOffline : previous?.LastStatusOffline ?? false;
                 store.Set(envelope.DeviceId, new DeviceRuntimeState(receivedAt, envelope.SoftwareVersion, lastStatusOffline));
             }
-        }
 
-        AcceptedCounter.Add(1, new KeyValuePair<string, object?>("kind", kind == Kind.Status ? "status" : "telemetry"));
-        return IngestionResult.Ok(topicDeviceId);
+            AcceptedCounter.Add(1, new KeyValuePair<string, object?>("kind", kind == Kind.Status ? "status" : "telemetry"));
+            var accepted = IngestionResult.Ok(topicDeviceId);
+
+            if (isOffline && !message.Retained)
+            {
+                var notice = new DeviceOfflineNotice(envelope.DeviceId, device.RoomId, envelope.BootId, receivedAt);
+                return (accepted, (sink, ct) => sink.RecordDeviceOfflineAsync(notice, ct));
+            }
+
+            if (kind == Kind.Telemetry && envelope.Occupancy is { } state)
+            {
+                // Design §2.1 / ARCH-DEC-ITER02-30: Late = timeSynced ∧ receivedAt − deviceTime > staleThreshold, measured on the
+                // raw deviceTime (step 7 already replaced a skewed eventTime). Unsynced clocks are meaningless ⇒ ClockSkew only.
+                var late = envelope.TimeSynced && receivedAt - envelope.DeviceTime > timers.Value.StaleThreshold;
+                var observation = new OccupancyObservation(
+                    envelope.DeviceId, device.RoomId, envelope.BootId, state, eventTime, envelope.DeviceTime, receivedAt, clockSkew, late);
+                return (accepted, (sink, ct) => sink.RecordObservationAsync(observation, ct));
+            }
+
+            return (accepted, null);
+        }
     }
 
     /// <summary>Topic filters the adapter subscribes to (never <c>#</c>).</summary>
@@ -199,6 +248,14 @@ internal sealed partial class DeviceIngestionPipeline(
         return true;
     }
 
+    private static OccupancyState? ParseOccupancy(string? value) => value switch
+    {
+        "occupied" => OccupancyState.Occupied,
+        "vacant" => OccupancyState.Vacant,
+        "unknown" => OccupancyState.Unknown,
+        _ => null,
+    };
+
     private IngestionResult Reject(string reason, string? deviceId)
     {
         Rejected.Add(1, new KeyValuePair<string, object?>("reason", reason));
@@ -208,7 +265,7 @@ internal sealed partial class DeviceIngestionPipeline(
         }
         else
         {
-            // Reason code + (pattern-validated) deviceId only; never the payload (guidelines §4).
+            // Reason code + (pattern-validated) deviceId only; never the payload (guidelines §4, SR-OCC-05).
             LogRejected(logger, reason, deviceId ?? "-");
         }
 
@@ -235,7 +292,8 @@ internal sealed partial class DeviceIngestionPipeline(
         DateTimeOffset DeviceTime,
         bool TimeSynced,
         string? State,
-        string? Reason)
+        string? Reason,
+        OccupancyState? Occupancy)
     {
         // Only called after successful schema validation, so required members exist with valid formats.
         public static Envelope Read(JsonElement root) => new(
@@ -249,7 +307,10 @@ internal sealed partial class DeviceIngestionPipeline(
             DateTimeOffset.Parse(root.GetProperty("deviceTime").GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal),
             root.GetProperty("timeSynced").GetBoolean(),
             root.TryGetProperty("state", out var state) ? state.GetString() : null,
-            root.TryGetProperty("reason", out var reason) ? reason.GetString() : null);
+            root.TryGetProperty("reason", out var reason) ? reason.GetString() : null,
+            root.TryGetProperty("occupancy", out var occupancy) && occupancy.TryGetProperty("state", out var occupancyState)
+                ? ParseOccupancy(occupancyState.GetString())
+                : null);
     }
 
     /// <summary>Per-device dedup cache and boot/sequence ordering state (mqtt:telemetry@v1 §4 steps 5–6).</summary>

@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.BuildingBlocks.Persistence;
 using SpacePulse.Modules.Bookings.Application;
+using SpacePulse.Modules.Bookings.Contracts;
 using SpacePulse.Modules.Bookings.Domain;
 using SpacePulse.Modules.Bookings.Infrastructure;
 using SpacePulse.Modules.Identity.Contracts;
@@ -26,6 +29,23 @@ internal static class TestCalendar
 
     private static TimeZoneInfo Resolve() =>
         TimeZoneResolver.TryResolve("Europe/Vienna", out var zone) ? zone : throw new InvalidOperationException("Europe/Vienna not available");
+}
+
+/// <summary>Records every published integration event (thread-safe).</summary>
+internal sealed class RecordingPublisher : IIntegrationEventPublisher
+{
+    private readonly ConcurrentQueue<object> events = new();
+
+    public IReadOnlyList<object> All => events.ToArray();
+
+    public IReadOnlyList<BookingChanged> BookingChanges => events.OfType<BookingChanged>().ToList();
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : class
+    {
+        events.Enqueue(integrationEvent);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -57,13 +77,16 @@ internal sealed class BookingsTestDatabase : IAsyncDisposable
         return new BookingsDbContext(builder.Options);
     }
 
+    /// <summary>Events published by the use cases created through <see cref="UseCases"/>.</summary>
+    public RecordingPublisher Events { get; } = new();
+
     public (BookingCommands Commands, BookingQueries Queries, BookingsDbContext Db) UseCases()
     {
         var db = NewContext();
         var policy = new BookingPolicy(TestCalendar.Default, Options.Create(new BookingTimerOptions()));
         var rooms = new FakeRooms();
         return (
-            new BookingCommands(db, rooms, policy, Time, NullLogger<BookingCommands>.Instance),
+            new BookingCommands(db, rooms, policy, new BookingTransitions(db), Events, Time, NullLogger<BookingCommands>.Instance),
             new BookingQueries(db, rooms, new FakeUsers(), policy, Time),
             db);
     }

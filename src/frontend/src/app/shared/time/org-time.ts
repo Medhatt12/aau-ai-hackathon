@@ -1,12 +1,41 @@
+import { signal } from '@angular/core';
+
 /**
- * Organization time zone helpers (room-discovery-and-booking.md v2 §3, feat-002-booking-design §3).
+ * Organization time zone helpers (room-discovery-and-booking.md v2.2 §3, feat-002-booking-design §3).
  * All times are shown and entered in the organization zone — never the browser zone. Conversion uses the
- * IANA zone via `Intl` (DST-safe), never a fixed offset. ITER-01 uses the constant zone; S1 replaces it later.
+ * IANA zone via `Intl` (DST-safe), never a fixed offset. The zone is `Timers.timeZone` from S1 once loaded
+ * (feat-003-004 design §4.7/§10), else Europe/Vienna. It is held in a signal, so `computed`s that format
+ * times re-evaluate when S1 changes the zone.
  */
 export const ORG_TIME_ZONE = 'Europe/Vienna';
 
-/** City name used in the "Vienna time." hint. */
+/** City name used in the "Vienna time." hint (default zone). */
 export const ORG_CITY = 'Vienna';
+
+const zoneState = signal(ORG_TIME_ZONE);
+
+/** Current organization zone (reactive). */
+export function orgTimeZone(): string {
+  return zoneState();
+}
+
+/** Sets the organization zone from S1. Invalid or empty IANA names are ignored (keeps the current zone). */
+export function setOrgTimeZone(timeZone: string | null | undefined): boolean {
+  if (!timeZone) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone }).format(0);
+  } catch {
+    return false;
+  }
+  zoneState.set(timeZone);
+  return true;
+}
+
+/** "Vienna" for `Europe/Vienna`, "New York" for `America/New_York` (search hint, room-discovery §4). */
+export function orgCity(timeZone: string = orgTimeZone()): string {
+  const last = timeZone.split('/').pop() ?? timeZone;
+  return last.replace(/_/g, ' ');
+}
 
 const DAY_MS = 86_400_000;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -47,7 +76,7 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
 const pad = (n: number): string => n.toString().padStart(2, '0');
 
 /** Wall-clock parts of an instant in the given zone. */
-export function zonedParts(instant: Date, timeZone: string = ORG_TIME_ZONE): ZonedParts {
+export function zonedParts(instant: Date, timeZone: string = orgTimeZone()): ZonedParts {
   const values: Record<string, number> = {};
   for (const part of formatterFor(timeZone).formatToParts(instant)) {
     if (part.type !== 'literal') values[part.type] = Number.parseInt(part.value, 10);
@@ -79,7 +108,7 @@ export function parseLocalDate(value: string | null | undefined): { y: number; m
 }
 
 /** UTC instant of a local wall-clock time (`minutes` after local midnight) on a local date. */
-export function localToUtc(date: LocalDate, minutes: number, timeZone: string = ORG_TIME_ZONE): Date {
+export function localToUtc(date: LocalDate, minutes: number, timeZone: string = orgTimeZone()): Date {
   const parsed = parseLocalDate(date);
   if (!parsed) throw new Error(`Invalid local date: ${date}`);
   const guess = Date.UTC(parsed.y, parsed.m - 1, parsed.d, 0, minutes);
@@ -91,13 +120,13 @@ export function localToUtc(date: LocalDate, minutes: number, timeZone: string = 
 }
 
 /** Local calendar date of an instant, `YYYY-MM-DD`. */
-export function localDateOf(instant: Date, timeZone: string = ORG_TIME_ZONE): LocalDate {
+export function localDateOf(instant: Date, timeZone: string = orgTimeZone()): LocalDate {
   const p = zonedParts(instant, timeZone);
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
 /** Minutes after local midnight of an instant. */
-export function localMinutesOf(instant: Date, timeZone: string = ORG_TIME_ZONE): number {
+export function localMinutesOf(instant: Date, timeZone: string = orgTimeZone()): number {
   const p = zonedParts(instant, timeZone);
   return p.hour * 60 + p.minute;
 }
@@ -139,9 +168,15 @@ export function formatOrgDate(instant: Date | string): string {
   return formatLocalDate(localDateOf(toDate(instant)));
 }
 
-/** 24 h "14:02" for an instant, in the organization zone. */
+/** 24 h "14:02" for an instant, in the organization zone (seconds dropped — floor). */
 export function formatOrgClock(instant: Date | string): string {
   return minutesToClock(localMinutesOf(toDate(instant)));
+}
+
+/** 24 h "14:02:09" for an instant, in the organization zone (live board times). */
+export function formatOrgClockSeconds(instant: Date | string): string {
+  const p = zonedParts(toDate(instant));
+  return `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
 }
 
 /** "10:30–11:30" (en dash, no spaces) for two instants, in the organization zone. */

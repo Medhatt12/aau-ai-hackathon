@@ -10,6 +10,7 @@ using MQTTnet.Protocol;
 using SpacePulse.BuildingBlocks.Security;
 using SpacePulse.Modules.DeviceIntegration.Contracts;
 using SpacePulse.Modules.DeviceIntegration.Ingestion;
+using SpacePulse.Modules.Occupancy.Contracts;
 
 namespace SpacePulse.Modules.DeviceIntegration.Jobs;
 
@@ -62,6 +63,7 @@ internal sealed partial class MqttAdapterService(
     IOptions<MqttOptions> options,
     IDeviceMessageSink sink,
     MqttConnectionState connectionState,
+    IOccupancyIngestion occupancy,
     TimeProvider timeProvider,
     ILogger<MqttAdapterService> logger) : BackgroundService
 {
@@ -69,11 +71,16 @@ internal sealed partial class MqttAdapterService(
     private static readonly TimeSpan MinBackoff = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
+    private CancellationToken stopping;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        stopping = stoppingToken;
         var settings = options.Value;
         if (!settings.Enabled)
         {
+            // ARCH-DEC-ITER02-21a: without a broker (tests only) ingestion counts as listening since process start.
+            occupancy.ReportListening(timeProvider.GetUtcNow());
             LogDisabled(logger);
             return;
         }
@@ -88,7 +95,7 @@ internal sealed partial class MqttAdapterService(
                 LogDisconnected(logger, e.Reason.ToString());
             }
 
-            connectionState.Set(false);
+            SetListening(false);
             return Task.CompletedTask;
         };
 
@@ -110,7 +117,7 @@ internal sealed partial class MqttAdapterService(
         {
             if (!client.IsConnected || !connectionState.IsConnectedAndSubscribed)
             {
-                connectionState.Set(false);
+                SetListening(false);
                 try
                 {
                     if (client.IsConnected)
@@ -120,7 +127,7 @@ internal sealed partial class MqttAdapterService(
 
                     await client.ConnectAsync(clientOptions, stoppingToken);
                     await SubscribeAsync(client, stoppingToken);
-                    connectionState.Set(true);
+                    SetListening(true);
                     backoff = MinBackoff;
                     LogConnected(logger, settings.Host, settings.Port);
                 }
@@ -140,7 +147,7 @@ internal sealed partial class MqttAdapterService(
             await DelayAsync(SupervisionInterval, stoppingToken);
         }
 
-        connectionState.Set(false);
+        SetListening(false);
         if (client.IsConnected)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -171,20 +178,38 @@ internal sealed partial class MqttAdapterService(
         }
     }
 
-    private Task OnMessageAsync(MqttApplicationMessageReceivedEventArgs e)
+    /// <summary>
+    /// Connected + subscriptions acknowledged ⇔ listening (ARCH-DEC-ITER02-21a): every transition to true restarts the
+    /// listening clock; every transition to false (disconnect, failed resubscribe, shutdown) reports <c>null</c>.
+    /// </summary>
+    private void SetListening(bool value)
+    {
+        var wasListening = connectionState.IsConnectedAndSubscribed;
+        connectionState.Set(value);
+        if (value && !wasListening)
+        {
+            occupancy.ReportListening(timeProvider.GetUtcNow());
+        }
+        else if (!value && wasListening)
+        {
+            occupancy.ReportListening(null);
+        }
+    }
+
+    private async Task OnMessageAsync(MqttApplicationMessageReceivedEventArgs e)
     {
         try
         {
+            // Awaited: MQTTnet dispatches application messages sequentially per client, so per-device order is preserved
+            // (design §1.4; concurrent processing must not be enabled).
             var message = e.ApplicationMessage;
-            sink.Handle(new DeviceMessage(message.Topic, message.Payload.ToArray(), message.Retain));
+            await sink.HandleAsync(new DeviceMessage(message.Topic, message.Payload.ToArray(), message.Retain), stopping);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Never let one message kill the client loop; log type only (no payload).
             LogHandlerFailed(logger, ex.GetType().Name);
         }
-
-        return Task.CompletedTask;
     }
 
     private async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)

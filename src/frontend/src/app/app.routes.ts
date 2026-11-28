@@ -32,6 +32,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/bookings/my-bookings-page').then((m) => m.MyBookingsPage),
       },
       {
+        path: 'live',
+        title: 'Live status — SpacePulse',
+        loadComponent: () => import('./features/live/live-status-page').then((m) => m.LiveStatusPage),
+      },
+      {
         // FacilityManager variant
         path: 'admin/devices',
         title: 'Devices — SpacePulse',

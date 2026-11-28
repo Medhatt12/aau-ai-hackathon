@@ -11,7 +11,7 @@ using SpacePulse.Modules.Bookings.Contracts;
 namespace SpacePulse.Modules.Bookings.Endpoints;
 
 /// <summary>
-/// R2, R3, B1–B4 (rest-api-v1, feat-002 design §7). Endpoints are thin: authentication via policy, object-level
+/// R2, R3, B1–B5, S1 (rest-api-v1, feat-002 design §7, feat-003-004 design §4.5/§4.7). Endpoints are thin: authentication via policy, object-level
 /// checks inside the use cases. GET handlers only call read use cases (no state change on GET, SR-BKG-15).
 /// </summary>
 internal static class BookingEndpoints
@@ -26,7 +26,18 @@ internal static class BookingEndpoints
         api.MapGet("/bookings/mine", GetMineAsync).RequireRateLimiting(RateLimitPolicies.UserRead);
         api.MapGet("/bookings/{id}", GetAsync).RequireRateLimiting(RateLimitPolicies.UserRead);
         api.MapPost("/bookings/{id}/cancel", CancelAsync).RequireRateLimiting(RateLimitPolicies.UserWrite);
+
+        // B5 (design §4.5): body `{}` — no field is bound (server time only, SR-REL-08); CSRF rule via the global middleware.
+        api.MapPost("/bookings/{id}/check-in", CheckInAsync).RequireRateLimiting(RateLimitPolicies.UserWrite);
+
+        // S1 (design §4.7): read-only; timers come from configuration only (SR-REL-07).
+        api.MapGet("/settings/timers", (TimerSettingsQuery query) => Results.Ok(query.Get())).RequireRateLimiting(RateLimitPolicies.UserRead);
     }
+
+    private static async Task<IResult> CheckInAsync(string id, ClaimsPrincipal user, BookingCommands commands, CancellationToken cancellationToken) =>
+        Caller(user) is { } caller
+            ? ToResult(await commands.CheckInAsync(caller, id, cancellationToken), Results.Ok)
+            : Unauthenticated();
 
     private static async Task<IResult> GetAvailabilityAsync(
         [FromQuery] string? startUtc,

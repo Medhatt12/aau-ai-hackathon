@@ -11,7 +11,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +39,7 @@ def topic(org_id: str, device_id: str, kind: str) -> str:
 
 def utc_now_iso(now: datetime | None = None) -> str:
     """UTC timestamp with millisecond precision and ``Z`` suffix (contract ``utcTime``)."""
-    value = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    value = (now or datetime.now(UTC)).astimezone(UTC)
     return value.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value.microsecond // 1000:03d}Z"
 
 
@@ -55,9 +55,7 @@ class SchemaValidator:
         for kind, filename in SCHEMA_FILES.items():
             schema = json.loads((schema_dir / filename).read_text(encoding="utf-8"))
             Draft202012Validator.check_schema(schema)
-            self._validators[kind] = Draft202012Validator(
-                schema, format_checker=Draft202012Validator.FORMAT_CHECKER
-            )
+            self._validators[kind] = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
 
     def errors(self, kind: str, payload: object) -> list[str]:
         """Return human-readable validation errors (empty list = valid)."""
@@ -105,7 +103,7 @@ class PayloadFactory:
         self.heartbeat_seconds = heartbeat_seconds
         self.telemetry_seconds = telemetry_seconds
         self.boot_id = boot_id or str(uuid.uuid4())
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._monotonic = monotonic
         self._started = monotonic()
         self._seq = 0
@@ -114,6 +112,16 @@ class PayloadFactory:
     @property
     def last_seq(self) -> int:
         return self._seq
+
+    def rebooted(self) -> PayloadFactory:
+        """Factory for a simulated device reboot: new ``bootId``, ``seq`` restarts at 1, uptime 0."""
+        return PayloadFactory(
+            self.identity,
+            self.heartbeat_seconds,
+            self.telemetry_seconds,
+            clock=self._clock,
+            monotonic=self._monotonic,
+        )
 
     def _next_seq(self) -> int:
         with self._lock:

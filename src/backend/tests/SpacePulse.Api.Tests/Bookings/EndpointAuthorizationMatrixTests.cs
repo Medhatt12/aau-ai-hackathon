@@ -28,6 +28,9 @@ public sealed class EndpointAuthorizationMatrixTests(SpacePulseApiFactory factor
         ["GET /api/v1/bookings/mine"] = SignedIn,
         ["GET /api/v1/bookings/{id}"] = SignedIn,
         ["POST /api/v1/bookings/{id}/cancel"] = SignedIn,
+        ["POST /api/v1/bookings/{id}/check-in"] = SignedIn,
+        ["GET /api/v1/settings/timers"] = SignedIn,
+        ["GET /api/v1/rooms/status"] = SignedIn,
     };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -78,6 +81,9 @@ public sealed class EndpointAuthorizationMatrixTests(SpacePulseApiFactory factor
     [InlineData("GET", "/api/v1/bookings/mine")]
     [InlineData("GET", "/api/v1/bookings/6f9619ff-8b86-4d11-b42d-00c04fc964ff")]
     [InlineData("POST", "/api/v1/bookings/6f9619ff-8b86-4d11-b42d-00c04fc964ff/cancel")]
+    [InlineData("POST", "/api/v1/bookings/6f9619ff-8b86-4d11-b42d-00c04fc964ff/check-in")]
+    [InlineData("GET", "/api/v1/settings/timers")]
+    [InlineData("GET", "/api/v1/rooms/status")]
     public async Task Anonymous_Returns401(string method, string path)
     {
         using var client = factory.CreateApiClient();

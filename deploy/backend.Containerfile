@@ -19,6 +19,7 @@ COPY src/backend/SpacePulse.BuildingBlocks/SpacePulse.BuildingBlocks.csproj src/
 COPY src/backend/Modules/SpacePulse.Modules.Identity/SpacePulse.Modules.Identity.csproj src/backend/Modules/SpacePulse.Modules.Identity/packages.lock.json src/backend/Modules/SpacePulse.Modules.Identity/
 COPY src/backend/Modules/SpacePulse.Modules.Rooms/SpacePulse.Modules.Rooms.csproj src/backend/Modules/SpacePulse.Modules.Rooms/packages.lock.json src/backend/Modules/SpacePulse.Modules.Rooms/
 COPY src/backend/Modules/SpacePulse.Modules.DeviceIntegration/SpacePulse.Modules.DeviceIntegration.csproj src/backend/Modules/SpacePulse.Modules.DeviceIntegration/packages.lock.json src/backend/Modules/SpacePulse.Modules.DeviceIntegration/
+COPY src/backend/Modules/SpacePulse.Modules.Occupancy/SpacePulse.Modules.Occupancy.csproj src/backend/Modules/SpacePulse.Modules.Occupancy/packages.lock.json src/backend/Modules/SpacePulse.Modules.Occupancy/
 COPY src/backend/Modules/SpacePulse.Modules.Bookings/SpacePulse.Modules.Bookings.csproj src/backend/Modules/SpacePulse.Modules.Bookings/packages.lock.json src/backend/Modules/SpacePulse.Modules.Bookings/
 COPY src/backend/SpacePulse.Host/SpacePulse.Host.csproj src/backend/SpacePulse.Host/packages.lock.json src/backend/SpacePulse.Host/
 # Locked mode: fail if packages.lock.json does not match (SEC-REQ-23, deterministic builds).

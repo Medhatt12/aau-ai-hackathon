@@ -46,6 +46,25 @@ public sealed class BookingRateLimitAndSizeTests
     }
 
     [Fact]
+    public async Task CheckIn_ExceedsWriteBudget_Returns429()
+    {
+        // SR-REL-05: B5 shares the per-user write budget; the rejected request changes nothing.
+        using var factory = CreateFactory();
+        using var emma = await factory.SignInAsync(SpacePulseApiFactory.Emma);
+        var id = (await emma.BookAsync("vega", Local(D, 10), Local(D, 11))).Id(); // 1 write permit
+        using (var early = await emma.CheckInAsync(id)) // 2: 409 check-in-not-open (still consumes a permit)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        }
+
+        var limited = await SendUntilLimitedAsync(() => emma.CheckInAsync(id), WriteLimit - 2);
+
+        await limited.AssertProblemAsync(HttpStatusCode.TooManyRequests, "request.rate-limited");
+        limited.Dispose();
+        Assert.Equal("Confirmed", Assert.Single(await emma.MineAsync()).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task Schedule_ExceedingReadLimit_Returns429()
     {
         using var factory = CreateFactory();

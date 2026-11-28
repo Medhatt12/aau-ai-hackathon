@@ -1,11 +1,14 @@
 using Microsoft.Extensions.Logging.Console;
+using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.BuildingBlocks.Http;
 using SpacePulse.Host.Health;
 using SpacePulse.Host.Infrastructure;
+using SpacePulse.Host.Realtime;
 using SpacePulse.Host.Security;
 using SpacePulse.Modules.Bookings;
 using SpacePulse.Modules.DeviceIntegration;
 using SpacePulse.Modules.Identity;
+using SpacePulse.Modules.Occupancy;
 using SpacePulse.Modules.Rooms;
 
 if (args.Length > 0 && args[0] == HealthProbe.Argument)
@@ -47,11 +50,17 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = context =>
 builder.Services.AddHostedService<ModuleInitializationService>();
 builder.Services.AddSpacePulseSecurity(builder.Configuration);
 builder.Services.AddSpacePulseHealthChecks();
+builder.Services.AddIntegrationEvents();
 
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddRoomsModule(builder.Configuration);
 builder.Services.AddDeviceIntegrationModule(builder.Configuration);
+builder.Services.AddOccupancyModule(builder.Configuration);
 builder.Services.AddBookingsModule(builder.Configuration);
+
+// Host/Realtime (design §6): registered after the modules so the board push runs after module handlers
+// (e.g. presence check-in) for the same event; board refresh starts after module initialization.
+builder.Services.AddSpacePulseRealtime();
 
 var app = builder.Build();
 
@@ -74,6 +83,7 @@ app.MapIdentityModule();
 app.MapRoomsModule();
 app.MapDeviceIntegrationModule();
 app.MapBookingsModule();
+app.MapSpacePulseRealtime();
 
 await app.RunAsync();
 return 0;

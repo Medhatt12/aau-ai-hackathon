@@ -75,6 +75,11 @@ export const VALIDATION = {
 
 export const SEARCH_HINT = 'Vienna time. Bookings: 15 min to 4 h, 07:00–22:00, up to 14 days ahead.';
 
+/** Search hint with the org zone's city ("Vienna time." unless S1 reports another zone, §4). */
+export function searchHint(city: string): string {
+  return `${city} time. Bookings: 15 min to 4 h, 07:00–22:00, up to 14 days ahead.`;
+}
+
 /** Defaults (§4.2): next 15-min boundary ≥ now, clamped to bookable hours; late evening → next day 09:00. */
 export function defaultForm(now: Date): SearchForm {
   const today = localDateOf(now);

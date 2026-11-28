@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, tap, throwError } from 'rxjs';
 import { API_BASE, ApiPaths } from '../../contracts/rest-spacepulse-api-v1';
@@ -8,6 +8,12 @@ import { ApiError, isReachabilityFailure } from './api-error';
 
 /** Endpoints whose 401 is handled by the caller, not by the global redirect. */
 const UNAUTHORIZED_EXEMPT: readonly string[] = [ApiPaths.login, ApiPaths.me, ApiPaths.logout];
+
+/**
+ * Marks a session probe (e.g. LiveHub's `GET /auth/me` after failed hub connects): its 401 is NOT exempt and runs
+ * the normal sign-in flow, although the URL is in {@link UNAUTHORIZED_EXEMPT}.
+ */
+export const SESSION_PROBE = new HttpContextToken<boolean>(() => false);
 
 /** State-changing methods that must carry `Content-Type: application/json` (ADR-0007 CSRF rule). */
 const STATE_CHANGING_METHODS: readonly string[] = ['POST', 'PUT', 'PATCH', 'DELETE'];
@@ -47,7 +53,8 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
         // Any HTTP answer from the backend proves reachability.
         connection.recordReachable();
       }
-      if (apiError.kind === 'unauthorized' && !UNAUTHORIZED_EXEMPT.includes(req.url)) {
+      const exempt = UNAUTHORIZED_EXEMPT.includes(req.url) && !req.context.get(SESSION_PROBE);
+      if (apiError.kind === 'unauthorized' && !exempt) {
         auth.handleUnauthorized();
       }
       return throwError(() => apiError);

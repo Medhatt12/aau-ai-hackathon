@@ -7,7 +7,7 @@ using static SpacePulse.Api.Tests.Infrastructure.BookingKit;
 
 namespace SpacePulse.Api.Tests.Bookings;
 
-/// <summary>SR-BKG-15: the global CSRF middleware covers B1 and B4; rejected requests change nothing.</summary>
+/// <summary>SR-BKG-15 / SR-REL-05: the global CSRF middleware covers B1, B4 and B5; rejected requests change nothing.</summary>
 public sealed class BookingCsrfTests(BookingHostFixture host) : IClassFixture<BookingHostFixture>, IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -19,7 +19,7 @@ public sealed class BookingCsrfTests(BookingHostFixture host) : IClassFixture<Bo
     public static TheoryData<string, string, int> Cases()
     {
         var data = new TheoryData<string, string, int>();
-        foreach (var endpoint in new[] { "B1", "B4" })
+        foreach (var endpoint in new[] { "B1", "B4", "B5" })
         {
             data.Add(endpoint, "text/plain", 415);
             data.Add(endpoint, "form-urlencoded", 415);
@@ -31,6 +31,8 @@ public sealed class BookingCsrfTests(BookingHostFixture host) : IClassFixture<Bo
             data.Add(endpoint, "valid", endpoint == "B1" ? 201 : 200);
         }
 
+        data.Add("B5", "no-body", 415); // SR-REL-05: B5 without a body/content type
+
         return data;
     }
 
@@ -38,6 +40,11 @@ public sealed class BookingCsrfTests(BookingHostFixture host) : IClassFixture<Bo
     [MemberData(nameof(Cases))]
     public async Task BookingCsrf_rejects_non_json_or_wrong_origin_and_changes_nothing(string endpoint, string variant, int expected)
     {
+        if (endpoint == "B5")
+        {
+            host.Clock.Set(Local(D, 11, 0)); // sessions slide for 8 h of server time: sign in on day D
+        }
+
         using var emma = await host.Factory.SignInAsync(SpacePulseApiFactory.Emma);
         string? bookingId = null;
         string path;
@@ -47,16 +54,24 @@ public sealed class BookingCsrfTests(BookingHostFixture host) : IClassFixture<Bo
             path = "/api/v1/bookings";
             json = $"{{\"roomId\":\"vega\",\"startUtc\":\"{Iso(Local(D, 10))}\",\"endUtc\":\"{Iso(Local(D, 11))}\",\"attendees\":2}}";
         }
-        else
+        else if (endpoint == "B4")
         {
             bookingId = (await emma.BookAsync("orion", Local(D, 12), Local(D, 13))).Id();
             path = $"/api/v1/bookings/{bookingId}/cancel";
+            json = "{}";
+        }
+        else
+        {
+            bookingId = (await emma.BookAsync("orion", Local(D, 12), Local(D, 13))).Id();
+            host.Clock.Set(Local(D, 11, 55)); // inside the check-in window 11:50–12:10
+            path = $"/api/v1/bookings/{bookingId}/check-in";
             json = "{}";
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
         request.Content = variant switch
         {
+            "no-body" => null,
             "text/plain" => new StringContent(json, Encoding.UTF8, "text/plain"),
             "form-urlencoded" => new FormUrlEncodedContent([new KeyValuePair<string, string>("roomId", "vega")]),
             "multipart" => new MultipartFormDataContent { { new StringContent(json), "body" } },
@@ -95,7 +110,8 @@ public sealed class BookingCsrfTests(BookingHostFixture host) : IClassFixture<Bo
         else
         {
             var status = Assert.Single(mine).GetProperty("status").GetString();
-            Assert.Equal(expected == 200 ? "Cancelled" : "Confirmed", status);
+            var applied = endpoint == "B4" ? "Cancelled" : "CheckedIn";
+            Assert.Equal(expected == 200 ? applied : "Confirmed", status);
             Assert.Equal(bookingId, mine[0].Id());
         }
     }

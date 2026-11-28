@@ -13,10 +13,13 @@ WORKDIR /app
 COPY src/simulator/pyproject.toml src/simulator/README.md ./
 COPY src/simulator/src ./src
 RUN pip install --no-compile . && rm -rf /app/src /app/build
+# All bundled scenarios (baseline-6-rooms, ghost-booking, ...) -> /app/scenarios.
 COPY src/simulator/scenarios ./scenarios
 # Contract schemas: single source of truth, copied at build time.
 COPY docs/architecture/contracts/schemas ./schemas
+# SIM_SCENARIO (bundled name, set by compose) wins over SIM_CONFIG (image fallback).
 ENV SIM_SCHEMA_DIR=/app/schemas \
+    SIM_SCENARIO_DIR=/app/scenarios \
     SIM_CONFIG=/app/scenarios/baseline-6-rooms.json \
     SIM_HEALTH_FILE=/tmp/spacepulse-sim.heartbeat \
     SIM_MQTT_HOST=broker \

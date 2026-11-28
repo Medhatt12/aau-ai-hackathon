@@ -16,6 +16,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest==9.0.3",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "types-jsonschema==4.26.0.20261006",
 ]
 
 [project.scripts]
@@ -27,3 +30,13 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/spacepulse_simulator"]
+strict_optional = true
+warn_unused_ignores = true

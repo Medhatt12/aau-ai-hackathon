@@ -40,11 +40,16 @@ internal sealed class IngestionHarness
     public IngestionHarness(params RegisteredDevice[] extraDevices)
     {
         Registry.Load(DeviceSeed.Create().Concat(extraDevices));
-        Pipeline = new DeviceIngestionPipeline(Registry, Store, Time, new LoggerFactory([Logs]).CreateLogger<DeviceIngestionPipeline>());
-        Queries = new DeviceQueries(Registry, Store, Time, Options.Create(new DeviceTimerOptions { StaleThresholdSeconds = 30 }));
+        Pipeline = new DeviceIngestionPipeline(Registry, Store, Occupancy, Options.Create(Timers), Time, new LoggerFactory([Logs]).CreateLogger<DeviceIngestionPipeline>());
+        Queries = new DeviceQueries(Registry, Store, Time, Options.Create(Timers));
     }
 
     public FakeTimeProvider Time { get; } = new(Start);
+
+    public DeviceTimerOptions Timers { get; } = new() { StaleThresholdSeconds = 30 };
+
+    /// <summary>Records every call DeviceIntegration makes into Occupancy (design §2.1 row decisions).</summary>
+    public RecordingOccupancyIngestion Occupancy { get; } = new();
 
     public DeviceRegistry Registry { get; } = new();
 
@@ -56,9 +61,10 @@ internal sealed class IngestionHarness
 
     public DeviceQueries Queries { get; }
 
-    public IngestionResult Publish(string topic, byte[] payload) => Pipeline.Handle(new DeviceMessage(topic, payload));
+    public Task<IngestionResult> PublishAsync(string topic, byte[] payload, bool retained = false) =>
+        Pipeline.HandleAsync(new DeviceMessage(topic, payload, retained), CancellationToken.None);
 
-    public IngestionResult PublishFixture(string topic, string fixture) => Publish(topic, Fixtures.Bytes(fixture));
+    public Task<IngestionResult> PublishFixtureAsync(string topic, string fixture, bool retained = false) => PublishAsync(topic, Fixtures.Bytes(fixture), retained);
 
     public async Task<DeviceDto> DeviceAsync(string deviceId) =>
         (await Queries.ListAsync(CancellationToken.None)).Single(d => d.DeviceId == deviceId);

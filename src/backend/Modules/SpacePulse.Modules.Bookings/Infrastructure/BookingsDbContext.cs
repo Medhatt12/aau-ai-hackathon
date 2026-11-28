@@ -36,10 +36,14 @@ internal sealed class BookingsDbContext(DbContextOptions<BookingsDbContext> opti
             booking.Property(b => b.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
             booking.Property(b => b.CancelledByRole).HasMaxLength(32);
             booking.Property(b => b.CancelReason).HasMaxLength(BookingRules.CancelReasonMaxLength);
+            booking.Property(b => b.CheckInMethod).HasConversion<string>().HasMaxLength(16);
+            booking.Property(b => b.GhostClassification).HasConversion<string>().HasMaxLength(16);
+            booking.Property(b => b.GhostReasons).HasMaxLength(200);
             booking.Ignore(b => b.IsActiveInDatabase);
             booking.HasIndex(b => new { b.UserId, b.StartUtc });
             booking.HasIndex(b => new { b.RoomId, b.StartUtc });
             booking.HasIndex(b => b.EndUtc);
+            booking.HasIndex(b => new { b.Status, b.GraceExpiresAtUtc }); // evaluator candidates (design §2.2)
         });
 
         modelBuilder.Entity<RoomSlotClaim>(claim =>
