@@ -64,6 +64,7 @@ internal sealed partial class MqttAdapterService(
     IDeviceMessageSink sink,
     MqttConnectionState connectionState,
     IOccupancyIngestion occupancy,
+    MqttPublishTransport publishTransport,
     TimeProvider timeProvider,
     ILogger<MqttAdapterService> logger) : BackgroundService
 {
@@ -113,6 +114,23 @@ internal sealed partial class MqttAdapterService(
 
         var clientOptions = builder.Build();
         var backoff = MinBackoff;
+
+        // Outgoing commands (FEAT-007) use this client; publishing happens only from the Energy engine, never from
+        // OnMessageAsync (MQTTnet processes PUBACK on the receive loop, design §2).
+        publishTransport.Attach(client);
+        try
+        {
+            await SuperviseAsync(client, clientOptions, backoff, stoppingToken);
+        }
+        finally
+        {
+            publishTransport.Detach();
+        }
+    }
+
+    private async Task SuperviseAsync(IMqttClient client, MqttClientOptions clientOptions, TimeSpan backoff, CancellationToken stoppingToken)
+    {
+        var settings = options.Value;
         while (!stoppingToken.IsCancellationRequested)
         {
             if (!client.IsConnected || !connectionState.IsConnectedAndSubscribed)

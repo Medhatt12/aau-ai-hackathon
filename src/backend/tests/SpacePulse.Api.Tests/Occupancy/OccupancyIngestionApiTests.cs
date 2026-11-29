@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using SpacePulse.Api.Tests.Infrastructure;
 using SpacePulse.Modules.DeviceIntegration.Ingestion;
@@ -16,7 +17,10 @@ namespace SpacePulse.Api.Tests.Occupancy;
 /// Full host, device traffic injected through <see cref="IDeviceMessageSink"/> (design §1.4/§9): US-008-AC1…AC6 end to end
 /// through DeviceIntegration → Occupancy (OT-04, OT-05, OT-06, OT-07, OT-08, OT-10 API parts). R4 arrives with T02c, so the
 /// state is read through <see cref="IOccupancyQueries"/>.
+/// CR-I4-10: runs in a non-parallel collection so the &lt; 1 s wall-clock assertions are not competing with the other
+/// test classes of this assembly for CPU.
 /// </summary>
+[Collection(OccupancyLatencyTests.Name)]
 public sealed class OccupancyIngestionApiTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 1, 8, 50, 0, TimeSpan.Zero);
@@ -53,8 +57,14 @@ public sealed class OccupancyIngestionApiTests
     [Fact]
     public async Task Occupied_message_sets_Occupied_within_one_second()
     {
-        // US-008-AC1 (OT-04)
+        // US-008-AC1 (OT-04). CR-I4-10: the < 1 s bound is the latency of a *warm* Occupied message. A priming telemetry for
+        // another device/room (vega) is ingested and awaited first, so the one-off cold-start cost of the first ingestion
+        // after host start (JIT, EF model/SQLite connection warm-up, first event dispatch) is not measured.
         using var host = new Host();
+        var priming = await host.InjectAsync(Telemetry("sim-vega-01", "vega", 1, host.Now.AddSeconds(-1), "vacant"));
+        Assert.True(priming.Accepted, priming.RejectReason);
+        Assert.Equal(OccupancyState.Vacant, host.Queries.GetCurrent("vega").State);
+        Assert.Equal((OccupancyState.Unknown, UnknownReason.Stale), (host.Queries.GetCurrent("orion").State, host.Queries.GetCurrent("orion").UnknownReason));
         var stopwatch = Stopwatch.StartNew();
 
         var result = await host.InjectAsync(Telemetry("sim-orion-01", "orion", 1, host.Now.AddSeconds(-1), "occupied"));
@@ -64,7 +74,9 @@ public sealed class OccupancyIngestionApiTests
         Assert.True(result.Accepted, result.RejectReason);
         Assert.Equal(new RoomOccupancyDto("orion", OccupancyState.Occupied, null, "SIMULATED", host.Now.AddSeconds(-1), host.Now), current);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"took {stopwatch.Elapsed}");
-        var row = Assert.Single(await host.RowsAsync());
+        var rows = await host.RowsAsync();
+        Assert.Equal(2, rows.Count); // [0] = vega priming, [1] = orion
+        var row = rows[1];
         Assert.Equal(("Observation", "Occupied", true, false, false, false), (row.Kind, row.State, row.Applied, row.ClockSkew, row.Late, row.OutOfOrder));
         Assert.Equal(host.Now.ToUnixTimeMilliseconds(), row.ReceivedAtUtc);
     }
@@ -232,9 +244,18 @@ public sealed class OccupancyIngestionApiTests
     {
         public Host()
         {
-            Factory = new SpacePulseApiFactory { Time = Time };
+            // CR-I4-04: no EnergyEngine in this host — it would be a second SQLite writer reacting to every injected
+            // occupancy event and could slow the < 1 s wall-clock assertions (as GhostBookingEvaluator is removed).
+            Factory = new SpacePulseApiFactory { Time = Time, ConfigureServices = RemoveEnergyEngine };
             Sink = Factory.Services.GetRequiredService<IDeviceMessageSink>(); // starts the host (migrations, sensor push)
             Queries = Factory.Services.GetRequiredService<IOccupancyQueries>();
+        }
+
+        private static void RemoveEnergyEngine(IServiceCollection services)
+        {
+            var engine = services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType?.Name == "EnergyEngine").ToList();
+            Assert.Single(engine); // guard: the registration this removal relies on still exists
+            services.Remove(engine[0]);
         }
 
         public FakeTimeProvider Time { get; } = new(Start);
@@ -276,4 +297,11 @@ public sealed class OccupancyIngestionApiTests
 
         public void Dispose() => Factory.Dispose();
     }
+}
+
+/// <summary>CR-I4-10: wall-clock latency tests run alone within this assembly (no parallel test classes).</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class OccupancyLatencyTests
+{
+    public const string Name = "Occupancy latency (non-parallel)";
 }

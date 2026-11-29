@@ -2,6 +2,11 @@ import { expect, type Page } from '@playwright/test';
 
 /** Spec v1.1 (UX-02): header below `sm` is ≤ 2 rows, total height ≤ 112 px (56 + 48 + borders). */
 export const MAX_NARROW_HEADER_PX = 112;
+/**
+ * Shell v1.5 (ITER-04 delta, "Header height"): FacilityManager below ≈ 600 px = brand row 56 + nav 2 × 48 px
+ * (5th link "Sustainability" wraps to a second nav line) + borders.
+ */
+export const MAX_NARROW_HEADER_PX_FM = 56 + 2 * 48 + 2;
 
 /**
  * UX-02 / UX-SH-12 / UX-SH-17 at narrow widths (< 640 px):
@@ -11,7 +16,11 @@ export const MAX_NARROW_HEADER_PX = 112;
  * - "Sign out" button is a single line (height ≤ 48 px) and ≥ 44 × 44 px.
  * (Horizontal scroll is checked separately: expectNoHorizontalScroll.)
  */
-export async function expectNarrowHeaderTwoRows(page: Page, opts: { pill: boolean }): Promise<void> {
+export async function expectNarrowHeaderTwoRows(
+  page: Page,
+  opts: { pill: boolean; maxHeaderPx?: number },
+): Promise<void> {
+  const maxHeaderPx = opts.maxHeaderPx ?? MAX_NARROW_HEADER_PX;
   const header = page.getByRole('banner');
   const brand = header.getByRole('link', { name: 'SpacePulse' });
   const user = page.getByTestId('user-block');
@@ -26,7 +35,7 @@ export async function expectNarrowHeaderTwoRows(page: Page, opts: { pill: boolea
   expect(hb && bb && ub && sb && nb, 'header parts rendered').toBeTruthy();
   if (!hb || !bb || !ub || !sb || !nb) return;
 
-  expect(hb.height, `header height ${hb.height}px ≤ ${MAX_NARROW_HEADER_PX}px`).toBeLessThanOrEqual(MAX_NARROW_HEADER_PX);
+  expect(hb.height, `header height ${hb.height}px ≤ ${maxHeaderPx}px`).toBeLessThanOrEqual(maxHeaderPx);
 
   const centre = (b: { y: number; height: number }) => b.y + b.height / 2;
   for (const [label, b] of [

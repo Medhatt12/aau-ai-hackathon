@@ -4,6 +4,7 @@ using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.BuildingBlocks.Security;
 using SpacePulse.Host.Infrastructure;
 using SpacePulse.Modules.Bookings.Contracts;
+using SpacePulse.Modules.Energy.Contracts;
 using SpacePulse.Modules.Occupancy.Contracts;
 
 namespace SpacePulse.Host.Realtime;
@@ -35,6 +36,7 @@ internal static class RealtimeServiceCollectionExtensions
         services.AddScoped<IIntegrationEventHandler<RoomOccupancyUpdated>, OccupancyRealtimeHandler>();
         services.AddScoped<IIntegrationEventHandler<RoomNoiseUpdated>, NoiseRealtimeHandler>();
         services.AddScoped<IIntegrationEventHandler<BookingChanged>, BookingRealtimeHandler>();
+        services.AddScoped<IIntegrationEventHandler<RoomModeChanged>, RoomModeRealtimeHandler>();
         services.AddHostedService<RealtimePushService>();
         services.AddHostedService<BoardRefreshService>();
         return services;

@@ -64,9 +64,31 @@ describe('AppShell', () => {
     const long = link.querySelector('[data-testid="nav-bookings-long"]');
     const short = link.querySelector('[data-testid="nav-bookings-short"]');
     expect(long?.textContent).toBe('My bookings');
-    expect(long?.classList).toContain('max-[399px]:hidden');
+    expect(long?.classList).toContain('max-[400px]:hidden');
     expect(short?.textContent).toBe('Bookings');
     expect(short?.classList).toContain('min-[400px]:hidden');
+  });
+
+  it('DEF-ITER04-01: long/short bookings labels use complementary breakpoints at the same 400 px boundary', async () => {
+    // jsdom cannot evaluate media queries, so assert the class pairing instead. In Tailwind 4,
+    // `max-[N]` compiles to `(width < N)` and `min-[N]` to `(width >= N)`; using the same N on both
+    // spans guarantees exactly one label is display:none at every width (incl. exactly 399 px).
+    await renderAs(EMMA);
+    const link = el.querySelector('a[href="/bookings"]')!;
+    const long = link.querySelector('[data-testid="nav-bookings-long"]')!;
+    const short = link.querySelector('[data-testid="nav-bookings-short"]')!;
+    const bp = (node: Element, kind: 'max' | 'min'): string[] =>
+      Array.from(node.classList)
+        .map((c) => new RegExp(`^${kind}-\\[(\\d+)px\\]:hidden$`).exec(c)?.[1])
+        .filter((v): v is string => v !== undefined);
+    expect(bp(long, 'max')).toEqual(['400']);
+    expect(bp(long, 'min')).toEqual([]);
+    expect(bp(short, 'min')).toEqual(['400']);
+    expect(bp(short, 'max')).toEqual([]);
+    // No other display utility on either span that could re-show it.
+    for (const node of [long, short]) {
+      expect(Array.from(node.classList).filter((c) => /(^|:)(hidden|inline|block|flex)$/.test(c))).toHaveLength(1);
+    }
     expect(long?.getAttribute('aria-hidden')).toBeNull();
     expect(short?.getAttribute('aria-hidden')).toBeNull();
   });
@@ -81,16 +103,32 @@ describe('AppShell', () => {
     expect(hub.current.stopCalls).toBe(1);
   });
 
-  it('Facility manager (Felix): nav is Rooms · My bookings · Live · Devices on one line', async () => {
+  it('Facility manager (Felix): nav is Rooms · My bookings · Live · Devices · Sustainability (shell v1.5)', async () => {
     await renderAs(FELIX);
     expect(el.querySelector('[data-testid="user-block"] span.text-text-muted')?.textContent).toBe('Facility manager');
-    expect(navLinks()).toEqual(['Rooms', 'My bookings', 'Live', 'Devices']);
+    expect(navLinks()).toEqual(['Rooms', 'My bookings', 'Live', 'Devices', 'Sustainability']);
     expect(el.querySelector('a[href="/admin/devices"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/sustainability"]')?.textContent?.trim()).toBe('Sustainability');
     const list = el.querySelector('[data-testid="nav-list"]');
-    expect(list?.classList).toContain('gap-6');
-    expect(list?.classList).toContain('max-[359px]:gap-4');
-    expect(list?.classList).toContain('whitespace-nowrap');
+    // v1.5 (UX-DEC-ITER04-5): the FM list may wrap; each link stays on one line (never truncated).
+    expect(list?.classList).toContain('flex-wrap');
+    expect(list?.classList).toContain('gap-x-6');
+    expect(list?.classList).toContain('max-[359px]:gap-x-4');
+    expect(list?.classList).not.toContain('whitespace-nowrap');
+    for (const link of Array.from(el.querySelectorAll('nav[aria-label="Main"] a'))) {
+      expect(link.classList).toContain('whitespace-nowrap');
+      expect(link.classList).not.toContain('truncate');
+    }
     expect(el.querySelector('[data-testid="nav-row"]')?.classList).not.toContain('flex-wrap');
+    // Single-row header only from xl (1280 px).
+    expect(el.querySelector('header > div')?.classList).toContain('xl:flex-nowrap');
+    expect(el.querySelector('[data-testid="nav-row"]')?.classList).toContain('xl:order-2');
+  });
+
+  it('US-023-AC1 / UX-SH-21: Employee has no Sustainability link', async () => {
+    await renderAs(EMMA);
+    expect(el.querySelector('a[href="/sustainability"]')).toBeNull();
+    expect(navLinks()).not.toContain('Sustainability');
   });
 
   it('UX-08 / UX-BK-17: role never truncated, name truncates first, Sign out icon-only below sm named "Sign out"', async () => {

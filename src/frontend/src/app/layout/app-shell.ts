@@ -21,7 +21,7 @@ import { ConnectionBanner } from './connection-banner';
 export const STICKY_OFFSET_VAR = '--sp-sticky-offset';
 
 const NAV_LINK =
-  'inline-flex min-h-12 items-center border-b-2 border-transparent px-1 font-medium text-text hover:border-border-strong aria-[current=page]:border-primary lg:min-h-16';
+  'inline-flex min-h-12 items-center border-b-2 border-transparent px-1 font-medium whitespace-nowrap text-text hover:border-border-strong aria-[current=page]:border-primary xl:min-h-16';
 
 /** Signed-in app shell: skip link, AppHeader (full), ApiConnectionBanner slot, main. */
 @Component({
@@ -37,30 +37,33 @@ const NAV_LINK =
     >
     <div #sticky class="sticky top-0 z-30">
       <header class="border-b border-border bg-surface">
-        <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 px-4 sm:gap-x-6 lg:flex-nowrap">
+        <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 px-4 sm:gap-x-6 xl:flex-nowrap">
           <a
             routerLink="/rooms"
-            class="order-1 inline-flex min-h-14 shrink-0 items-center text-xl font-semibold text-text max-[359px]:text-lg lg:min-h-16"
+            class="order-1 inline-flex min-h-14 shrink-0 items-center text-xl font-semibold text-text max-[359px]:text-lg xl:min-h-16"
             >SpacePulse</a
           >
-          <!-- Row 2 below lg: nav only (v1.3 / UX-08: the simulation pill moved into <main> below sm). -->
+          <!-- Row 2 below xl (shell v1.5): nav only (v1.3 / UX-08: the simulation pill moved into <main> below sm). -->
           <div
-            class="order-3 flex w-full min-w-0 items-center border-t border-border lg:order-2 lg:w-auto lg:border-t-0"
+            class="order-3 flex w-full min-w-0 items-center border-t border-border xl:order-2 xl:w-auto xl:border-t-0"
             data-testid="nav-row"
           >
-            <!-- Rooms · My bookings ("Bookings" < 400 px) · Live · Devices must fit 288 px (320 px viewport − px-4)
-                 on one line (shell v1.4, UX-SH-19). -->
+            <!-- Employee: Rooms · My bookings ("Bookings" < 400 px) · Live fit one line. FacilityManager (shell v1.5,
+                 UX-SH-20): + Devices · Sustainability; the list may wrap to a 2nd line below ≈ 600 px, each link
+                 stays whitespace-nowrap (never truncated). -->
             <nav aria-label="Main" class="min-w-0">
-              <ul class="flex gap-6 whitespace-nowrap max-[359px]:gap-4" data-testid="nav-list">
+              <ul class="flex flex-wrap gap-x-6 gap-y-0 max-[359px]:gap-x-4" data-testid="nav-list">
                 <li>
                   <a routerLink="/rooms" routerLinkActive="is-active" ariaCurrentWhenActive="page" [class]="navLink"
                     >Rooms</a
                   >
                 </li>
                 <li>
-                  <!-- display:none on the inactive span keeps accessible name = visible text (2.5.3). -->
+                  <!-- display:none on the inactive span keeps accessible name = visible text (2.5.3).
+                       Both spans MUST share the same 400 px boundary: Tailwind 4 max-[400px] = (width < 400px),
+                       min-[400px] = (width >= 400px) → exactly one label at every width (DEF-ITER04-01). -->
                   <a routerLink="/bookings" routerLinkActive="is-active" ariaCurrentWhenActive="page" [class]="navLink"
-                    ><span class="max-[399px]:hidden" data-testid="nav-bookings-long">My bookings</span
+                    ><span class="max-[400px]:hidden" data-testid="nav-bookings-long">My bookings</span
                     ><span class="min-[400px]:hidden" data-testid="nav-bookings-short">Bookings</span></a
                   >
                 </li>
@@ -79,12 +82,21 @@ const NAV_LINK =
                       >Devices</a
                     >
                   </li>
+                  <li>
+                    <a
+                      routerLink="/sustainability"
+                      routerLinkActive="is-active"
+                      ariaCurrentWhenActive="page"
+                      [class]="navLink"
+                      >Sustainability</a
+                    >
+                  </li>
                 }
               </ul>
             </nav>
           </div>
           <!-- flex-1 + basis-0: this cluster shrinks instead of wrapping to its own row. -->
-          <div class="order-2 flex min-w-0 flex-1 basis-0 items-center justify-end gap-3 lg:order-3">
+          <div class="order-2 flex min-w-0 flex-1 basis-0 items-center justify-end gap-3 xl:order-3">
             @if (simulation.active()) {
               <span class="hidden shrink-0 sm:inline-flex" data-testid="simulation-pill-wide"
                 ><app-simulation-pill

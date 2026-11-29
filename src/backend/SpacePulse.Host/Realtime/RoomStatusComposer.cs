@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using SpacePulse.Modules.Bookings.Contracts;
+using SpacePulse.Modules.Energy.Contracts;
 using SpacePulse.Modules.Occupancy.Contracts;
 using SpacePulse.Modules.Rooms.Contracts;
 
@@ -7,12 +8,13 @@ namespace SpacePulse.Host.Realtime;
 
 /// <summary>
 /// Board composition (design §1 "Board composition", §6.2; ADR-0005: projector in Host, no business rules). Joins
-/// <see cref="IRoomQueries"/> (name, capacity), <see cref="IBookingBoardQueries"/> (booking rule owned by Bookings) and
-/// <see cref="IOccupancyQueries"/> (occupancy rule owned by Occupancy). Per-room lock held across "sequence ticket + read"
+/// <see cref="IRoomQueries"/> (name, capacity), <see cref="IBookingBoardQueries"/> (booking rule owned by Bookings),
+/// <see cref="IOccupancyQueries"/> (occupancy rule owned by Occupancy) and <see cref="IRoomEnergyQueries"/> (Eco/Comfort
+/// owned by Energy, v1.2). Per-room lock held across "sequence ticket + read"
 /// ⇒ a higher sequence never carries older data (contract G1). Multi-room snapshots take the locks in ordinal room order
 /// (single-room composition takes one lock) ⇒ no deadlock.
 /// </summary>
-public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSequence sequence, IOccupancyQueries occupancy, TimeProvider time)
+public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSequence sequence, IOccupancyQueries occupancy, IRoomEnergyQueries energy, TimeProvider time)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new(StringComparer.Ordinal);
 
@@ -61,7 +63,8 @@ public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSe
                 tickets[room.RoomId],
                 board.GetValueOrDefault(room.RoomId),
                 occupancy.GetCurrent(room.RoomId),
-                occupancy.GetNoise(room.RoomId))).ToList();
+                occupancy.GetNoise(room.RoomId),
+                energy.Get(room.RoomId))).ToList();
         }
         finally
         {
@@ -72,8 +75,8 @@ public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSe
         }
     }
 
-    /// <summary>Pure mapping (no rules): rooms without a board entry are <c>Free</c>; <c>energy</c> is null until FEAT-007.</summary>
-    internal static RoomStatusDto Build(RoomDto room, long sequence, RoomBookingNowDto? booking, RoomOccupancyDto occupancy, RoomNoiseDto noise) =>
+    /// <summary>Pure mapping (no rules): rooms without a board entry are <c>Free</c>; <c>energy</c> null = no indicator device / no decision yet.</summary>
+    internal static RoomStatusDto Build(RoomDto room, long sequence, RoomBookingNowDto? booking, RoomOccupancyDto occupancy, RoomNoiseDto noise, RoomEnergyDto? energy) =>
         new(
             room.RoomId,
             room.Name,
@@ -89,5 +92,5 @@ public sealed class RoomStatusComposer(IServiceScopeFactory scopeFactory, RoomSe
                 occupancy.LastUpdatedUtc,
                 occupancy.ReceivedAtUtc),
             new RoomStatusNoiseDto(noise.Level.ToString(), noise.LevelDbA, noise.Calibrated, noise.ReceivedAtUtc),
-            Energy: null);
+            energy);
 }

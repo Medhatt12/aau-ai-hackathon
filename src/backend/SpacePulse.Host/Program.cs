@@ -7,6 +7,7 @@ using SpacePulse.Host.Realtime;
 using SpacePulse.Host.Security;
 using SpacePulse.Modules.Bookings;
 using SpacePulse.Modules.DeviceIntegration;
+using SpacePulse.Modules.Energy;
 using SpacePulse.Modules.Identity;
 using SpacePulse.Modules.Occupancy;
 using SpacePulse.Modules.Rooms;
@@ -57,6 +58,7 @@ builder.Services.AddRoomsModule(builder.Configuration);
 builder.Services.AddDeviceIntegrationModule(builder.Configuration);
 builder.Services.AddOccupancyModule(builder.Configuration);
 builder.Services.AddBookingsModule(builder.Configuration);
+builder.Services.AddEnergyModule(builder.Configuration);
 
 // Host/Realtime (design §6): registered after the modules so the board push runs after module handlers
 // (e.g. presence check-in) for the same event; board refresh starts after module initialization.
@@ -83,6 +85,7 @@ app.MapIdentityModule();
 app.MapRoomsModule();
 app.MapDeviceIntegrationModule();
 app.MapBookingsModule();
+app.MapEnergyModule();
 app.MapSpacePulseRealtime();
 
 await app.RunAsync();

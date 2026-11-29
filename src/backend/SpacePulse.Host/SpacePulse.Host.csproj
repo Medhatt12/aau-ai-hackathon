@@ -16,5 +16,6 @@
     <ProjectReference Include="..\Modules\SpacePulse.Modules.DeviceIntegration\SpacePulse.Modules.DeviceIntegration.csproj" />
     <ProjectReference Include="..\Modules\SpacePulse.Modules.Occupancy\SpacePulse.Modules.Occupancy.csproj" />
     <ProjectReference Include="..\Modules\SpacePulse.Modules.Bookings\SpacePulse.Modules.Bookings.csproj" />
+    <ProjectReference Include="..\Modules\SpacePulse.Modules.Energy\SpacePulse.Modules.Energy.csproj" />
   </ItemGroup>
 </Project>

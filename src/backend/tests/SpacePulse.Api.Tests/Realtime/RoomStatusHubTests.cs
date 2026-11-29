@@ -30,7 +30,14 @@ public sealed class RoomStatusHubTests
         "contractVersion", "pushedAtUtc", "roomId", "name", "capacity", "sequence", "booking", "now", "currentUntilUtc",
         "nextStartUtc", "unconfirmed", "occupancy", "state", "unknownReason", "evidenceClass", "lastUpdatedUtc", "receivedAtUtc", "energy",
         "noise", "level", "levelDbA", "calibrated",
+
+        // v1.2 RoomEnergy (FEAT-007)
+        "mode", "unconfirmedReason", "reason", "nextBookingStartUtc", "decidedAtUtc", "confirmedAtUtc",
     };
+
+    /// <summary><c>RoomEnergy</c> members in wire order (rest-api-v1 v1.2).</summary>
+    internal static readonly string[] RoomEnergyProperties =
+        ["mode", "state", "unconfirmedReason", "reason", "nextBookingStartUtc", "decidedAtUtc", "confirmedAtUtc", "evidenceClass"];
 
     /// <summary><c>noise</c> members that are null when the level is Unknown and no value was ever received (v1.1).</summary>
     private static readonly string[] NullWhenUnknown = ["levelDbA", "calibrated", "receivedAtUtc"];
@@ -258,7 +265,18 @@ public sealed class RoomStatusHubTests
             ["state", "unknownReason", "evidenceClass", "lastUpdatedUtc", "receivedAtUtc"],
             room.GetProperty("occupancy").EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal(["level", "levelDbA", "calibrated", "receivedAtUtc"], room.GetProperty("noise").EnumerateObject().Select(p => p.Name).ToArray());
-        Assert.Equal(JsonValueKind.Null, room.GetProperty("energy").ValueKind);
+
+        // v1.2: energy is null (Atlas: no indicator device; others before their first decision) or a complete RoomEnergy.
+        var energy = room.GetProperty("energy");
+        if (room.GetProperty("roomId").GetString() == "atlas")
+        {
+            Assert.Equal(JsonValueKind.Null, energy.ValueKind);
+        }
+        else if (energy.ValueKind != JsonValueKind.Null)
+        {
+            Assert.Equal(RoomEnergyProperties, energy.EnumerateObject().Select(p => p.Name).ToArray());
+        }
+
         Assert.All(AllPropertyNames(room), name => Assert.Contains(name, RoomStatusProperties));
     }
 

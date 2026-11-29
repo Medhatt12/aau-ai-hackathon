@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { EvidenceBadge } from '../../shared/ui/evidence-badge';
 import { Icon } from '../../shared/ui/icon';
 import { HeadlineKind, TileView, UNCONFIRMED_MARKER } from './board';
+import { ModeValue } from './mode-value';
 
 export interface TileChange {
   readonly seq: number;
@@ -31,7 +32,7 @@ const BADGE: Readonly<Record<HeadlineKind, string>> = {
 @Component({
   selector: 'app-room-status-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EvidenceBadge, Icon],
+  imports: [EvidenceBadge, Icon, ModeValue],
   host: { class: 'block h-full' },
   template: `
     @let t = tile();
@@ -85,6 +86,14 @@ const BADGE: Readonly<Record<HeadlineKind, string>> = {
             <span aria-hidden="true" data-testid="tile-noise-text">{{ t.noise.text }}</span
             ><span class="sr-only">{{ t.noise.spoken }}</span>
           </span>
+        </dd>
+        <dt class="text-sm text-text-muted">Mode</dt>
+        <dd
+          class="flex flex-wrap items-center gap-x-2 gap-y-1"
+          data-testid="tile-mode"
+          [attr.data-mode-state]="t.mode.state ?? t.mode.kind"
+        >
+          <app-mode-value [mode]="t.mode" [showEvidence]="true" [showReason]="true" />
         </dd>
       </dl>
       @if (t.unconfirmed) {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.BuildingBlocks.Modules;
 using SpacePulse.BuildingBlocks.Persistence;
 using SpacePulse.BuildingBlocks.Security;
@@ -31,12 +32,19 @@ public static class DeviceIntegrationModule
         services.AddOptions<MqttOptions>().Bind(configuration.GetSection(MqttOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<IValidateOptions<MqttOptions>, MqttOptionsValidator>();
 
+        services.AddIntegrationEvents();
         services.AddSingleton<DeviceRegistry>();
         services.AddSingleton<DeviceStateStore>();
         services.AddSingleton<IDeviceMessageSink, DeviceIngestionPipeline>();
         services.AddSingleton<MqttConnectionState>();
         services.AddSingleton<IMqttConnectionState>(sp => sp.GetRequiredService<MqttConnectionState>());
         services.AddSingleton<IDeviceQueries, DeviceQueries>();
+
+        // FEAT-007 (feat-007-008 design §2): indicator devices, command publish transport + publisher (Energy engine only).
+        services.AddSingleton<IIndicatorDevices, IndicatorDevices>();
+        services.AddSingleton<MqttPublishTransport>();
+        services.AddSingleton<IMqttPublishTransport>(sp => sp.GetRequiredService<MqttPublishTransport>());
+        services.AddSingleton<IIndicatorCommandPublisher, IndicatorCommandPublisher>();
         services.AddScoped<IModuleInitializer, DeviceIntegrationInitializer>();
         services.AddHostedService<MqttAdapterService>();
         return services;

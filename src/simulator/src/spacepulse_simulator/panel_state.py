@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .config import DeviceConfig
+from .indicator import BOOT_MODE as INDICATOR_BOOT_MODE
+from .indicator import INDICATOR_MODES
 from .payloads import utc_now_iso
 from .sensors import SOUND_WINDOW_MIN_SEC
 
@@ -54,6 +56,7 @@ class _Room:
     camera_at_utc: str | None = None
     revision: int = 0
     last: dict[str, Any] | None = None
+    indicator: str = INDICATOR_BOOT_MODE  # simulated Eco/Comfort indicator shown by the device (FEAT-007)
 
 
 class PanelStore:
@@ -151,6 +154,7 @@ class PanelStore:
                         "effectiveConfidence": confidence,
                         "camera": camera,
                         "last": dict(room.last) if room.last is not None else None,
+                        "indicator": room.indicator,
                     }
                 )
             return out
@@ -192,6 +196,15 @@ class PanelStore:
             room.camera_at_utc = utc_now_iso(self._wall())
         self.changed.set()
         return True
+
+    def record_indicator(self, room_id: str, mode: str) -> None:
+        """Readout of the device's simulated indicator (paho thread). Not a panel edit: no publish."""
+        if mode not in INDICATOR_MODES:
+            raise ValueError(f"invalid indicator mode {mode!r}")
+        with self._lock:
+            room = self._rooms.get(room_id)
+            if room is not None:
+                room.indicator = mode
 
     def record_published(self, room_id: str, payload: dict[str, Any]) -> None:
         """Readout of the last telemetry handed to the broker client (US-032-AC8)."""

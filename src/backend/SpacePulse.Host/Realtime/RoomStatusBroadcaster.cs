@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
 using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.Modules.Bookings.Contracts;
+using SpacePulse.Modules.Energy.Contracts;
 using SpacePulse.Modules.Occupancy.Contracts;
 
 namespace SpacePulse.Host.Realtime;
@@ -110,6 +111,18 @@ internal sealed class OccupancyRealtimeHandler(RoomStatusBroadcaster broadcaster
 internal sealed class NoiseRealtimeHandler(RoomStatusBroadcaster broadcaster) : IIntegrationEventHandler<RoomNoiseUpdated>
 {
     public Task HandleAsync(RoomNoiseUpdated integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var roomId = integrationEvent.RoomId;
+        broadcaster.Enqueue(ct => broadcaster.PushRoomAsync(roomId, ct));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary><c>RoomModeChanged</c> (Energy, v1.2) ⇒ <c>board.RoomStatusChanged</c> (decision, command state, reason change).</summary>
+internal sealed class RoomModeRealtimeHandler(RoomStatusBroadcaster broadcaster) : IIntegrationEventHandler<RoomModeChanged>
+{
+    public Task HandleAsync(RoomModeChanged integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var roomId = integrationEvent.RoomId;

@@ -1,7 +1,8 @@
 /**
  * Hand-written mirror of contract `rest:spacepulse-api@v1`
- * (docs/architecture/contracts/rest-api-v1.md, revision ITER-02-A1). Only the resources consumed by the
- * SPA are modelled (ITER-00: A1–A3, R1, D1; ITER-01: R2, R3, B1, B2, B4; ITER-02: S1, R4, B5).
+ * (docs/architecture/contracts/rest-api-v1.md, revision v1.2 ITER-04-A1). Only the resources consumed by the
+ * SPA are modelled (ITER-00: A1–A3, R1, D1; ITER-01: R2, R3, B1, B2, B4; ITER-02: S1, R4, B5; ITER-04: E1, E2,
+ * `RoomStatus.energy`).
  * Do not add fields that are not in the contract.
  */
 
@@ -37,6 +38,10 @@ export const ApiPaths = {
   checkIn: (bookingId: string): string => `${API_BASE}/bookings/${encodeURIComponent(bookingId)}/check-in`,
   /** D1 `GET /devices` (FacilityManager) */
   devices: `${API_BASE}/devices`,
+  /** E1 `GET /sustainability/today` (FacilityManager; v1.2) */
+  sustainabilityToday: `${API_BASE}/sustainability/today`,
+  /** E2 `GET /settings/eco-timers` (any role; v1.2) */
+  settingsEcoTimers: `${API_BASE}/settings/eco-timers`,
 } as const;
 
 /** §4 health endpoints (outside `/api/v1`). `GET /health/live` → `text/plain` "Healthy". */
@@ -148,8 +153,87 @@ export interface RoomStatus {
    * it — the SPA then shows noise Unknown (never Quiet, BR-028).
    */
   readonly noise?: RoomNoise | null;
-  /** `null` until FEAT-007 — not rendered in ITER-02. */
-  readonly energy: unknown;
+  /**
+   * v1.2 (ITER-04-A1, FEAT-007): mode/state of the room's latest mode command, or `null` (room without indicator
+   * device such as Atlas, or before the room's first decision). Optional because pre-v1.2 backends may omit it.
+   * Always shape-checked before rendering (`deriveMode`).
+   */
+  readonly energy?: RoomEnergy | null;
+}
+
+/** `RoomEnergy.mode` (v1.2). */
+export type EnergyMode = 'Eco' | 'Comfort';
+/** `RoomEnergy.state` (v1.2) — never `Superseded` (latest command only). */
+export type EnergyState = 'Pending' | 'Confirmed' | 'ConfirmedLate' | 'Unconfirmed';
+/** `RoomEnergy.unconfirmedReason` (v1.2) — non-null iff `state = Unconfirmed` (kept on `ConfirmedLate`). */
+export type EnergyUnconfirmedReason = 'NoAcknowledgement' | 'DeviceOffline' | 'Rejected' | 'Failed' | 'Expired';
+/** `RoomEnergy.reason` (v1.2) — current BR-024 v2 rule reason. */
+export type EnergyReason =
+  | 'VacantNoBookingSoon'
+  | 'VacantWaiting'
+  | 'Occupied'
+  | 'BookedNow'
+  | 'BookingSoon'
+  | 'SensorUnknown';
+
+/** `RoomEnergy` (v1.2). Enum members widened with `string` — unrecognised values render as unknown (C6). */
+export interface RoomEnergy {
+  readonly mode: EnergyMode | (string & {});
+  readonly state: EnergyState | (string & {});
+  readonly unconfirmedReason: EnergyUnconfirmedReason | (string & {}) | null;
+  readonly reason: EnergyReason | (string & {});
+  /** Non-null iff `reason = BookingSoon`. */
+  readonly nextBookingStartUtc: string | null;
+  readonly decidedAtUtc: string;
+  readonly confirmedAtUtc: string | null;
+  /** Registry class of the indicator device (BR-018). */
+  readonly evidenceClass: EvidenceClass | (string & {});
+}
+
+/** E2 `EcoTimers` (seconds; also embedded in `SustainabilityToday`). `overrides` = names differing from the defaults. */
+export interface EcoTimers {
+  readonly ecoVacantDelaySeconds: number;
+  readonly ecoMinIntervalSeconds: number;
+  readonly ecoLookaheadSeconds: number;
+  readonly overrides: readonly string[];
+}
+
+/** `SustainabilityToday.roomHoursRecovered` (M-01). */
+export interface RoomHoursRecovered {
+  readonly hours: number;
+  readonly releasedBookings: number;
+  readonly autoReleased: number;
+  readonly releasedEarly: number;
+}
+
+/** `SustainabilityToday.rooms[]` — device-fed rooms only (Atlas absent), sorted by name. */
+export interface SustainabilityRoom {
+  readonly roomId: string;
+  readonly name: string;
+  readonly powerDeltaKw: number;
+  readonly ecoHours: number;
+  readonly estimatedKwh: number;
+  readonly evidenceClass: EvidenceClass | (string & {});
+  readonly energy: RoomEnergy | null;
+}
+
+/**
+ * E1 `SustainabilityToday` (FacilityManager). All numbers UNROUNDED — the SPA rounds half away from zero to
+ * 2 decimals for display. Totals = Σ unrounded room values. Empty state: zeros, never null.
+ */
+export interface SustainabilityToday {
+  readonly asOfUtc: string;
+  readonly periodStartUtc: string;
+  readonly timeZone: string;
+  readonly ecoHours: number;
+  readonly estimatedKwh: number;
+  readonly estimatedCo2eKg: number;
+  readonly powerDeltaKw: number;
+  readonly emissionFactorKgPerKwh: number;
+  readonly evidenceClasses: readonly (EvidenceClass | (string & {}))[];
+  readonly roomHoursRecovered: RoomHoursRecovered;
+  readonly rooms: readonly SustainabilityRoom[];
+  readonly ecoTimers: EcoTimers;
 }
 
 /** `RoomStatus.noise.level` (v1.1): Quiet < 45.0, Normal 45.0–60.0 inclusive, Noisy > 60.0 dB(A); Unknown > 60 s. */

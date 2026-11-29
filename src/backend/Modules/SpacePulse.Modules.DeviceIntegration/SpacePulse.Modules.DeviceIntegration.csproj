@@ -14,6 +14,8 @@
     <!-- Single source of truth: schemas are linked from docs/architecture/contracts/schemas and copied to the output at build time (never hand-copied). -->
     <None Include="$(SpacePulseContractsDir)schemas\mqtt-status-v1.schema.json" Link="contracts\schemas\mqtt-status-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(SpacePulseContractsDir)schemas\mqtt-telemetry-v1.schema.json" Link="contracts\schemas\mqtt-telemetry-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(SpacePulseContractsDir)schemas\mqtt-ack-v1.schema.json" Link="contracts\schemas\mqtt-ack-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(SpacePulseContractsDir)schemas\mqtt-command-v1.schema.json" Link="contracts\schemas\mqtt-command-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SpacePulse.Modules.DeviceIntegration.Tests" />

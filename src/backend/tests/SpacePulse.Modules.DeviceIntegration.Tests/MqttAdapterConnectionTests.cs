@@ -189,8 +189,10 @@ public sealed class MqttAdapterConnectionTests
                 Port = port,
                 ClientId = $"spacepulse-test-{Guid.NewGuid():N}",
             });
-            service = new MqttAdapterService(options, Sink, State, Occupancy, time ?? TimeProvider.System, new LoggerFactory([Logs]).CreateLogger<MqttAdapterService>());
+            service = new MqttAdapterService(options, Sink, State, Occupancy, Transport, time ?? TimeProvider.System, new LoggerFactory([Logs]).CreateLogger<MqttAdapterService>());
         }
+
+        public MqttPublishTransport Transport { get; } = new();
 
         public RecordingSink Sink { get; } = new();
 

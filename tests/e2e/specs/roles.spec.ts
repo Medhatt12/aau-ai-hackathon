@@ -1,7 +1,7 @@
 import { expect, test } from '../support/fixtures';
 import { captureAtWidths } from '../support/evidence';
 import { EMMA, FELIX, SEEDED_DEVICE_COUNT, SEEDED_ROOM_COUNT, storageStateFor } from '../support/env';
-import { expectNarrowHeaderTwoRows, expectNoHorizontalScroll } from '../support/shell';
+import { expectNarrowHeaderTwoRows, expectNoHorizontalScroll, MAX_NARROW_HEADER_PX_FM } from '../support/shell';
 
 const NARROW_EVIDENCE_WIDTHS = [1280, 360, 320] as const;
 
@@ -137,7 +137,8 @@ test.describe('Felix (FacilityManager)', () => {
       await expect(page.locator('[data-testid="devices-cards"] [data-testid="evidence-badge"]')).toHaveCount(
         SEEDED_DEVICE_COUNT,
       );
-      await expectNarrowHeaderTwoRows(page, { pill: true });
+      // Shell v1.5 (ITER-04): FM nav has 5 links and wraps below ≈ 600 px → header ≤ 56 + 2 × 48 px + borders.
+      await expectNarrowHeaderTwoRows(page, { pill: true, maxHeaderPx: MAX_NARROW_HEADER_PX_FM });
       await expectNoHorizontalScroll(page, `devices-felix @${width}`);
 
       // DEF-004: document never wider than the window; the visible pill lies fully inside the viewport, unclipped.

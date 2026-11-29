@@ -113,6 +113,20 @@ public enum BookingChangeReason
 public sealed record BookingChanged(Guid BookingId, string RoomId, Guid UserId, BookingChangeReason Reason, BookingDto Booking, DateTimeOffset OccurredAtUtc);
 
 /// <summary>
+/// A released booking for room-hours recovered (M-01, feat-007-008 design §6, ARCH-DEC-ITER04-11). Room-level facts only —
+/// no booking id, user or title (BR-009). <paramref name="Status"/> is <see cref="BookingStatus.AutoReleased"/> or
+/// <see cref="BookingStatus.ReleasedEarly"/>.
+/// </summary>
+public sealed record ReleasedBookingDto(string RoomId, BookingStatus Status, DateTimeOffset EndUtc, DateTimeOffset ReleasedAtUtc);
+
+/// <summary>Read-only release query owned by Bookings, consumed by Energy (E1).</summary>
+public interface IBookingReleaseQueries
+{
+    /// <summary>Status ∈ {AutoReleased, ReleasedEarly} ∧ <paramref name="fromUtc"/> ≤ ReleasedAtUtc &lt; <paramref name="toUtc"/>.</summary>
+    Task<IReadOnlyList<ReleasedBookingDto>> GetReleasedAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct);
+}
+
+/// <summary>
 /// R3 <c>ScheduleItem</c> as seen by the booker or a FacilityManager (BR-009). Callers without that right receive a
 /// separate, smaller type that has no <c>bookingId</c>/<c>title</c>/<c>bookerDisplayName</c> at all (SR-BKG-06).
 /// </summary>

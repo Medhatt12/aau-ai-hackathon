@@ -63,6 +63,13 @@ class Runner:
             def readout(room: str) -> Callable[[dict[str, Any]], None]:
                 return lambda payload: panel.record_published(room, payload)
 
+            def indicator_readout(room: str) -> Callable[[str], None]:
+                return lambda mode: panel.record_indicator(room, mode)
+
+            def accepts_commands(room: str) -> Callable[[], bool]:
+                # Panel "Offline" takes effect for commands at once, before the main loop applies it.
+                return lambda: panel.requested_device(room) == DEVICE_ONLINE
+
             self.devices = [
                 SimulatedDevice(
                     d,
@@ -71,6 +78,8 @@ class Runner:
                     client_factory,
                     sensors=PanelSensor(d.room_id, panel),
                     on_telemetry=readout(d.room_id),
+                    on_indicator=indicator_readout(d.room_id),
+                    accept_commands=accepts_commands(d.room_id),
                 )
                 for d in config.devices
             ]

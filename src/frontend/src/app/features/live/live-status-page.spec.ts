@@ -1,9 +1,10 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ApiPaths, RoomStatusSnapshot } from '../../contracts/rest-spacepulse-api-v1';
+import { ApiPaths, RoomEnergy, RoomStatus, RoomStatusSnapshot } from '../../contracts/rest-spacepulse-api-v1';
 import { RoomStatusHubMethods } from '../../contracts/signalr-room-status-v1';
 import { Announcer } from '../../core/a11y/announcer';
 import { LiveHub, PAUSE_AFTER_MS } from '../../core/realtime/live-hub';
+import { DEFAULT_ECO_TIMERS, energyOf } from '../../testing/eco-fixtures';
 import { FakeHub, FakeHubConnection, flushMicrotasks } from '../../testing/fake-hub';
 import { pushOf, roomStatus, seedSnapshot } from '../../testing/room-status-fixtures';
 import { flushLive, flushTimers, ignoreHealthPings, problem, testProviders } from '../../testing/test-helpers';
@@ -362,5 +363,166 @@ describe('LiveStatusPage (FT-01, live-status-board v2)', () => {
     await render();
     expect(noise('orion').getAttribute('data-noise')).toBe('Unknown');
     expect(text('[data-testid="tile-noise-text"]', tile('orion'))).toBe('Unknown');
+  });
+
+  /** Seed snapshot with the eco-mode spec §1 examples on the six device rooms. */
+  function ecoSnapshot(): RoomStatusSnapshot {
+    const seed = seedSnapshot();
+    const energy: Record<string, RoomEnergy> = {
+      cygnus: energyOf({ state: 'Pending', confirmedAtUtc: null }),
+      lyra: energyOf({ mode: 'Comfort', reason: 'Occupied' }),
+      nova: energyOf(),
+      orion: energyOf({ mode: 'Comfort', reason: 'BookedNow' }),
+      polaris: energyOf({
+        mode: 'Comfort',
+        state: 'Unconfirmed',
+        unconfirmedReason: 'DeviceOffline',
+        reason: 'SensorUnknown',
+        confirmedAtUtc: null,
+      }),
+      vega: energyOf({ state: 'Unconfirmed', unconfirmedReason: 'NoAcknowledgement', confirmedAtUtc: null }),
+    };
+    return { ...seed, rooms: seed.rooms.map((r) => ({ ...r, energy: energy[r.roomId] ?? null })) };
+  }
+
+  const modeRow = (roomId: string): Element => tile(roomId).querySelector('[data-testid="tile-mode"]')!;
+  const modeText = (roomId: string): string => text('[data-testid="mode-text"]', tile(roomId));
+
+  it('UX-ES-01/03/04 (US-020-AC7, US-021): Mode row after Noise with state text, icon, SIMULATED badge, reason; Atlas "—"', async () => {
+    await open();
+    await connect();
+    await flushSnapshot(ecoSnapshot());
+
+    const orion = tile('orion');
+    expect(Array.from(orion.querySelectorAll('dl')[0].querySelectorAll('dt')).map((dt) => dt.textContent?.trim())).toEqual([
+      'Booking',
+      'Occupancy',
+      'Noise',
+      'Mode',
+    ]);
+    expect(modeText('nova')).toBe('Eco (confirmed)');
+    expect(text('[data-testid="mode-reason"]', tile('nova'))).toBe('Reason: Vacant ≥ 1 min, no booking soon');
+    expect(modeText('cygnus')).toBe('Eco (pending)');
+    expect(tile('cygnus').querySelector('[data-testid="mode-text"]')?.className).toContain('text-text-muted');
+    expect(modeText('lyra')).toBe('Comfort (confirmed)');
+    expect(text('[data-testid="mode-reason"]', tile('lyra'))).toBe('Reason: Occupied');
+    expect(text('[data-testid="mode-reason"]', orion)).toBe('Reason: Booked now');
+    expect(modeText('polaris')).toBe('Comfort — Unconfirmed (device offline)');
+    expect(text('[data-testid="mode-reason"]', tile('polaris'))).toBe('Reason: Sensor unknown (fail-safe)');
+    expect(tile('polaris').querySelector('[data-testid="mode-text"] app-icon')?.className).toContain('text-warning');
+    expect(modeText('vega')).toBe('Eco — Unconfirmed (no acknowledgement)');
+
+    // Every device room: SIMULATED on the Mode row; neutral (no status colour, no border) mode text.
+    for (const id of ['cygnus', 'lyra', 'nova', 'orion', 'polaris', 'vega']) {
+      expect(text('[data-testid="evidence-badge"]', modeRow(id))).toBe('SIMULATED');
+      const span = tile(id).querySelector('[data-testid="mode-text"]')!;
+      expect(span.className).not.toMatch(/status-|border/);
+    }
+    // Atlas: "—" (sr "No indicator"), no badge, no reason.
+    expect(text('[data-testid="mode-text"]', tile('atlas'))).toBe('—No indicator');
+    expect(modeRow('atlas').querySelector('[data-testid="evidence-badge"]')).toBeNull();
+    expect(modeRow('atlas').querySelector('[data-testid="mode-reason"]')).toBeNull();
+    expect(modeRow('atlas').querySelector('[aria-hidden="true"]')?.textContent).toBe('—');
+    // Not a live region.
+    expect(modeRow('orion').closest('[aria-live]')).toBeNull();
+  });
+
+  it('device room with energy null ⇒ "Mode unknown" (never Eco/Comfort), no badge', async () => {
+    await open();
+    await flushSnapshot();
+    expect(modeText('orion')).toBe('Mode unknown');
+    expect(modeRow('orion').querySelector('[data-testid="evidence-badge"]')).toBeNull();
+    expect(text('[data-testid="mode-text"]', tile('atlas'))).toBe('—No indicator');
+  });
+
+  it('UX-ES-07 (US-020-AC9): demo-timer footer only with D/M overrides; E2 failure ⇒ no footer', async () => {
+    await open();
+    await flushSnapshot(ecoSnapshot());
+    expect(text('[data-testid="eco-timers-footer"]')).toBe('Eco after 1 min vacant · Eco re-switch ≥ 1 min (demo setting)');
+    const footer = el.querySelector('[data-testid="eco-timers-footer"]')!;
+    expect(footer.previousElementSibling?.getAttribute('data-testid')).toBe('room-tiles');
+    expect(footer.getAttribute('aria-live')).toBeNull();
+  });
+
+  it('defaults (no overrides) ⇒ no footer; reason uses D = 10 min', async () => {
+    fixture = TestBed.createComponent(LiveStatusPage);
+    el = fixture.nativeElement as HTMLElement;
+    await render();
+    flushTimers(http, undefined, DEFAULT_ECO_TIMERS);
+    await flushSnapshot(ecoSnapshot());
+    expect(el.querySelector('[data-testid="eco-timers-footer"]')).toBeNull();
+    expect(text('[data-testid="mode-reason"]', tile('nova'))).toBe('Reason: Vacant ≥ 10 min, no booking soon');
+  });
+
+  it('E2 unavailable ⇒ no footer and no D-dependent reason text (board unaffected)', async () => {
+    fixture = TestBed.createComponent(LiveStatusPage);
+    el = fixture.nativeElement as HTMLElement;
+    await render();
+    http.match(ApiPaths.settingsEcoTimers).forEach((req) => req.flush(problem(500, 'server.error'), { status: 500, statusText: 'Error' }));
+    flushTimers(http);
+    await flushSnapshot(ecoSnapshot());
+    expect(el.querySelector('[data-testid="eco-timers-footer"]')).toBeNull();
+    expect(modeText('nova')).toBe('Eco (confirmed)');
+    expect(tile('nova').querySelector('[data-testid="mode-reason"]')).toBeNull();
+    expect(text('[data-testid="mode-reason"]', tile('lyra'))).toBe('Reason: Occupied');
+  });
+
+  it('UX-ES-05: paused ⇒ mode text keeps last value + "(as of …)", reason hidden', async () => {
+    await open();
+    const conn = await connect();
+    await flushSnapshot(ecoSnapshot());
+    conn.drop();
+    await vi.advanceTimersByTimeAsync(PAUSE_AFTER_MS);
+    await render();
+    expect(modeText('nova')).toBe('Eco (confirmed) (as of 10:10:31)');
+    expect(tile('nova').querySelector('[data-testid="mode-reason"]')).toBeNull();
+  });
+
+  it('UX-ES-06: mode changes — no highlight; announced only when on, only final states, after headline phrases', async () => {
+    await open();
+    const conn = await connect();
+    await flushSnapshot(ecoSnapshot());
+    const seedRoom = (id: string) => seedSnapshot().rooms.find((r) => r.roomId === id)!;
+    const push = (id: string, sequence: number, energy: RoomEnergy, occupancy: Partial<RoomStatus['occupancy']> = {}) => {
+      const base = seedRoom(id);
+      conn.emit(
+        RoomStatusHubMethods.roomStatusChanged,
+        pushOf({ ...base, sequence, energy, occupancy: { ...base.occupancy, ...occupancy } }),
+      );
+    };
+    const summaries = (): string[] => announced().filter((m) => m.startsWith('Live status:'));
+
+    // Off: nothing about modes is announced; mode-only change ⇒ no highlight.
+    push('lyra', 1001, energyOf({ mode: 'Eco' }));
+    await render();
+    expect(modeText('lyra')).toBe('Eco (confirmed)');
+    expect(tile('lyra').querySelector('.sp-status-changed')).toBeNull();
+    expect(summaries()).toEqual([]);
+
+    el.querySelector<HTMLButtonElement>('[data-testid="announce-toggle"]')!.click();
+    await render();
+    // Pending is never announced.
+    push('orion', 1001, energyOf({ state: 'Pending', confirmedAtUtc: null }));
+    await render();
+    expect(modeText('orion')).toBe('Eco (pending)');
+    expect(summaries()).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    push('orion', 1002, energyOf());
+    await render();
+    expect(summaries()).toEqual(['Live status: Orion mode now Eco, confirmed.']);
+    expect(tile('orion').querySelector('.sp-status-changed')).toBeNull();
+
+    // Headline + mode change of the same room inside the 30 s window: headline phrase first, one summary.
+    push('polaris', 1001, energyOf({ mode: 'Comfort', state: 'ConfirmedLate', unconfirmedReason: 'DeviceOffline' }), {
+      state: 'Occupied',
+      unknownReason: null,
+      receivedAtUtc: '2026-11-27T09:10:32Z',
+    });
+    await render();
+    expect(summaries()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(ANNOUNCE_INTERVAL_MS);
+    await render();
+    expect(summaries().at(-1)).toBe('Live status: Polaris now Occupied. Polaris mode now Comfort, confirmed late.');
   });
 });

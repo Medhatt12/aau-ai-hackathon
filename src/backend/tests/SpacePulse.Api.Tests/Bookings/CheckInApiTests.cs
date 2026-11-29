@@ -242,7 +242,8 @@ public sealed class CheckInApiTests(BookingHostFixture host) : IClassFixture<Boo
             .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"])
             .ToList();
 
-        Assert.Equal(["GET"], settings);
+        Assert.NotEmpty(settings);
+        Assert.All(settings, method => Assert.Equal("GET", method)); // S1 + E2 (v1.2): GET only
     }
 }
 

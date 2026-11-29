@@ -7,7 +7,10 @@
      (podman exec; credentials are read from the container env, never on the host):
      (a) anonymous / wrong password refused, (b) device -> own status delivered to
      backend, (c) device -> other device's telemetry/status NOT delivered,
-     (d) device cannot receive other device's cmd (owner does), (e) backend reads +/status, +/telemetry.
+     (d) device cannot receive other device's cmd (owner does), (e) backend reads +/status, +/telemetry,
+     command/ack path (US-021, SEC-I4-01): (f) device -> own ack delivered to backend, -> other
+     device's ack NOT delivered, (g) device cannot publish any cmd (other's or own; observer-based
+     plus MQTT v5 "Not authorized" PUBACK reason code, with accepted-publish controls), (h) device cannot read other device's ack (direct or +/ack); backend reads +/ack.
      The broker forces client id = username (SEC-03), so the running backend and
      simulator containers are stopped during the test and started again afterwards.
   2. Network path: a throwaway eclipse-mosquitto client container on the compose

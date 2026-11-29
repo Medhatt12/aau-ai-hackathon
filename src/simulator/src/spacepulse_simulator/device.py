@@ -8,7 +8,20 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from .config import DeviceConfig, SimConfig
-from .payloads import QOS, STATUS, TELEMETRY, DeviceIdentity, Payload, PayloadFactory, SchemaValidator, encode, topic
+from .indicator import AckDecision, SimulatedIndicator
+from .payloads import (
+    ACK,
+    COMMAND,
+    QOS,
+    STATUS,
+    TELEMETRY,
+    DeviceIdentity,
+    Payload,
+    PayloadFactory,
+    SchemaValidator,
+    encode,
+    topic,
+)
 from .sensors import Sensor, SensorModel
 
 log = logging.getLogger(__name__)
@@ -20,6 +33,10 @@ MQTT_ERR_SUCCESS = 0
 
 # Called on the publishing thread with the telemetry payload after it was handed to the client.
 TelemetryListener = Callable[[Payload], None]
+# Called with the indicator mode shown after a command was executed or after a simulated reboot.
+IndicatorListener = Callable[[str], None]
+# Extra "accept commands now?" gate (manual mode: False as soon as the panel requests Offline).
+CommandGate = Callable[[], bool]
 
 
 class PublishInfo(Protocol):
@@ -34,6 +51,7 @@ class MqttClient(Protocol):
 
     on_connect: Any
     on_disconnect: Any
+    on_message: Any
 
     def username_pw_set(self, username: str | None, password: str | None = None) -> None: ...
     def will_set(self, topic: str, payload: Any = None, qos: int = 0, retain: bool = False) -> None: ...
@@ -42,6 +60,7 @@ class MqttClient(Protocol):
     def loop_start(self) -> Any: ...
     def loop_stop(self) -> Any: ...
     def publish(self, topic: str, payload: bytes, qos: int = 0, retain: bool = False) -> PublishInfo: ...
+    def subscribe(self, topic: str, qos: int = 0) -> Any: ...
     def disconnect(self) -> Any: ...
 
 
@@ -79,6 +98,8 @@ class SimulatedDevice:
         factory: PayloadFactory | None = None,
         sensors: Sensor | None = None,
         on_telemetry: TelemetryListener | None = None,
+        on_indicator: IndicatorListener | None = None,
+        accept_commands: CommandGate | None = None,
     ) -> None:
         self.config = config
         self.device = device
@@ -100,8 +121,15 @@ class SimulatedDevice:
             device.device_id, config.seed, device.capabilities, device.occupied_probability, config.telemetry_seconds
         )
         self._on_telemetry = on_telemetry
+        self._on_indicator = on_indicator
+        self._accept_commands = accept_commands
         self.status_topic = topic(config.org_id, device.device_id, STATUS)
         self.telemetry_topic = topic(config.org_id, device.device_id, TELEMETRY)
+        self.ack_topic = topic(config.org_id, device.device_id, ACK)
+        self.command_topic = topic(config.org_id, device.device_id, COMMAND)
+        self._topics = {STATUS: self.status_topic, TELEMETRY: self.telemetry_topic, ACK: self.ack_topic}
+        # Simulated Eco/Comfort indicator (FEAT-007): in-memory only, boots in comfort (BR-025).
+        self.indicator = SimulatedIndicator(device.device_id, validator, lambda: self.factory.now())
         self.connected = threading.Event()
         # Serialises seq allocation + client.publish across the paho network thread and main loop.
         self._publish_lock = threading.Lock()
@@ -112,6 +140,7 @@ class SimulatedDevice:
         self.client = client_factory(device.device_id)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
+        self.client.on_message = self._on_message
 
     @property
     def device_id(self) -> str:
@@ -198,8 +227,11 @@ class SimulatedDevice:
                 raise ValueError("reboot requires a graceful offline period")
             if reboot:
                 self.factory = self.factory.rebooted()
+                self.indicator.reset()  # a rebooted device shows comfort and forgets handled commands
             self._script_offline = False
             self._offline_mode = None
+        if reboot:
+            self._notify_indicator()
         if mode == "graceful":
             self._register_will()  # LWT for the (possibly new) bootId; set before CONNECT
             log.info("device=%s scripted online (reconnect) bootId=%s", self.device_id, self.factory.boot_id)
@@ -207,7 +239,7 @@ class SimulatedDevice:
         else:
             log.info("device=%s scripted online (resume) bootId=%s", self.device_id, self.factory.boot_id)
             if self.connected.is_set():
-                self._publish(STATUS, lambda: self.factory.online_status("heartbeat"), retain=True)
+                self._publish(STATUS, lambda: self.factory.online_status("heartbeat", self.indicator.mode), retain=True)
 
     def set_occupancy(self, state: str) -> bool:
         """Scripted occupancy change: pin the state and publish one telemetry immediately.
@@ -224,8 +256,13 @@ class SimulatedDevice:
             return
         self.connected.set()
         log.info("connected device=%s", self.device_id)
+        # Clean session: (re)subscribe on every CONNACK, before announcing online (mqtt:command@v1 §5.6).
+        try:
+            self.client.subscribe(self.command_topic, qos=QOS)
+        except Exception as exc:  # noqa: BLE001 - telemetry/status must keep flowing without commands
+            log.error("device=%s subscribe to cmd failed: %s", self.device_id, type(exc).__name__)
         # Suppressed while scripted offline (e.g. paho auto-reconnect during a silent window).
-        self._publish(STATUS, lambda: self.factory.online_status("connect"), retain=True)
+        self._publish(STATUS, lambda: self.factory.online_status("connect", self.indicator.mode), retain=True)
 
     def _on_disconnect(
         self, client: Any, userdata: Any, flags: Any = None, reason_code: Any = None, properties: Any = None
@@ -236,12 +273,81 @@ class SimulatedDevice:
         else:
             log.warning("disconnected device=%s reason=%s (auto-reconnect)", self.device_id, reason_code)
 
+    def _on_message(self, client: Any, userdata: Any, message: Any) -> None:
+        """Indicator command (paho network thread, ARCH-DEC-ITER04-13): handled synchronously under
+        the publish lock, never blocks (no ``wait_for_publish``). Logs IDs/outcomes only."""
+        try:
+            self.handle_command(message.topic, bytes(message.payload), retained=bool(getattr(message, "retain", False)))
+        except Exception:  # never let an exception kill the paho network thread
+            log.exception("device=%s command handling failed", self.device_id)
+
+    def handle_command(self, received_topic: str, raw: bytes, *, retained: bool = False) -> AckDecision | None:
+        """Validate/execute one ``cmd`` payload and publish the ack (+ ``change`` status after execution).
+
+        Returns the decision that was published, or ``None`` if the command was dropped.
+        """
+        if received_topic != self.command_topic or retained:
+            # Commands are never retained (mqtt:command@v1 §1): a retained copy is stale, never replay it.
+            log.warning("device=%s command ignored (topic/retain) retained=%s", self.device_id, retained)
+            return None
+        gate = self._accept_commands
+        if gate is not None and not gate():
+            log.info("device=%s command dropped: device offline (panel)", self.device_id)
+            return None
+        with self._publish_lock:
+            if self._script_offline:
+                # Offline: no execution, no ack, no dedup entry (mqtt:command@v1 §5.7, US-021-AC7).
+                log.info("device=%s command dropped: device offline (%s)", self.device_id, self._offline_mode)
+                return None
+            decision = self.indicator.handle(raw)
+            if decision is None:
+                log.warning(
+                    "device=%s command dropped (undecodable) dropped=%s", self.device_id, self.indicator.dropped
+                )
+                return None
+            self._publish_locked(
+                ACK,
+                self.factory.ack(
+                    decision.command_id,
+                    decision.attempt,
+                    decision.result,
+                    reason=decision.reason,
+                    indicator_mode=decision.indicator_mode,
+                    duplicate=decision.duplicate,
+                ),
+                retain=False,
+            )
+            if decision.executed:
+                self._publish_locked(STATUS, self.factory.online_status("change", self.indicator.mode), retain=True)
+        log.info(
+            "device=%s indicator=%s commandId=%s attempt=%s result=%s reason=%s duplicate=%s",
+            self.device_id,
+            decision.indicator_mode,
+            decision.command_id,
+            decision.attempt,
+            decision.result,
+            decision.reason,
+            decision.duplicate,
+        )
+        if decision.executed:
+            self._notify_indicator()
+        return decision
+
+    def _notify_indicator(self) -> None:
+        listener = self._on_indicator
+        if listener is None:
+            return
+        try:
+            listener(self.indicator.mode)
+        except Exception:  # a readout problem must never affect the device
+            log.exception("device=%s indicator listener failed", self.device_id)
+
     # ---- periodic publishes --------------------------------------------------------------------
     def heartbeat(self) -> bool:
         """Publish retained ``online``/``heartbeat`` status. Returns True if handed to the client."""
         if not self.connected.is_set() or self._script_offline:
             return False
-        info = self._publish(STATUS, lambda: self.factory.online_status("heartbeat"), retain=True)
+        info = self._publish(STATUS, lambda: self.factory.online_status("heartbeat", self.indicator.mode), retain=True)
         return info is not None and info.rc == MQTT_ERR_SUCCESS
 
     def telemetry(self) -> bool:
@@ -278,13 +384,15 @@ class SimulatedDevice:
             if self._script_offline and not force:
                 log.debug("device=%s scripted offline, %s suppressed", self.device_id, kind)
                 return None
-            payload = build()
-            errors = self.validator.errors(kind, payload)
-            if errors:
-                log.error("device=%s %s payload failed schema, skipped: %s", self.device_id, kind, "; ".join(errors))
-                return None
-            target = self.status_topic if kind == STATUS else self.telemetry_topic
-            info = self.client.publish(target, encode(payload), qos=QOS, retain=retain)
+            return self._publish_locked(kind, build(), retain=retain)
+
+    def _publish_locked(self, kind: str, payload: Payload, *, retain: bool) -> PublishInfo | None:
+        """Schema-check and hand one payload to the client. Caller holds ``_publish_lock``; never blocks."""
+        errors = self.validator.errors(kind, payload)
+        if errors:
+            log.error("device=%s %s payload failed schema, skipped: %s", self.device_id, kind, "; ".join(errors))
+            return None
+        info = self.client.publish(self._topics[kind], encode(payload), qos=QOS, retain=retain)
         if info.rc != MQTT_ERR_SUCCESS:
             log.warning("device=%s publish %s rc=%s seq=%s", self.device_id, kind, info.rc, payload["seq"])
         else:

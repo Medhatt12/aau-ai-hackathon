@@ -73,7 +73,9 @@ class FakeClient:
     connect_args: tuple[str, int, int] | None = None
     on_connect: Any = None
     on_disconnect: Any = None
+    on_message: Any = None
     publish_rc: int = 0
+    subscriptions: list[tuple[str, int]] = field(default_factory=list)
 
     def username_pw_set(self, username: str | None, password: str | None = None) -> None:
         self.calls.append("username_pw_set")
@@ -105,7 +107,15 @@ class FakeClient:
     def disconnect(self) -> None:
         self.calls.append("disconnect")
 
+    def subscribe(self, topic: str, qos: int = 0) -> tuple[int, int]:
+        self.calls.append("subscribe")
+        self.subscriptions.append((topic, qos))
+        return (0, len(self.subscriptions))
+
     # test helpers -------------------------------------------------------------------------
+    def simulate_message(self, topic: str, payload: bytes, retain: bool = False) -> None:
+        self.on_message(self, None, _Message(topic, payload, retain))
+
     def simulate_connect(self, failure: bool = False) -> None:
         self.on_connect(self, None, {}, _RC(failure), None)
 
@@ -116,6 +126,15 @@ class FakeClient:
 @dataclass
 class _RC:
     is_failure: bool
+
+
+@dataclass
+class _Message:
+    """Shape of ``paho.mqtt.client.MQTTMessage`` used by the device callback."""
+
+    topic: str
+    payload: bytes
+    retain: bool = False
 
 
 @pytest.fixture

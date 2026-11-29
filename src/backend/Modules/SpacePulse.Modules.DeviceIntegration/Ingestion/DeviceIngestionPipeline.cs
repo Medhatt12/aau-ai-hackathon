@@ -5,7 +5,9 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SpacePulse.BuildingBlocks;
+using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.Modules.DeviceIntegration.Application;
+using SpacePulse.Modules.DeviceIntegration.Contracts;
 using SpacePulse.Modules.DeviceIntegration.Domain;
 using SpacePulse.Modules.Occupancy.Contracts;
 
@@ -55,11 +57,15 @@ internal interface IDeviceMessageSink
 /// → identity → registry (active, room, source) → duplicate → ordering → apply (lastSeen = backend receipt time,
 /// software version, last status) → occupancy evidence (design §2.1): only registered, active, room-matching devices
 /// ever reach <see cref="IOccupancyIngestion"/>.
+/// Acks (mqtt:ack@v1 §3, FEAT-007): retained ⇒ <c>retained</c>; size/schema/identity/registry/dedup as telemetry; no
+/// <c>seq</c> ordering; lastSeen updated; accepted acks are published as <see cref="IndicatorAckReceived"/> (the Energy
+/// handler only enqueues — nothing is published to MQTT from this receive path, ARCH-DEC-ITER04-3).
 /// </summary>
 internal sealed partial class DeviceIngestionPipeline(
     DeviceRegistry registry,
     DeviceStateStore store,
     IOccupancyIngestion occupancy,
+    IIntegrationEventPublisher events,
     IOptions<DeviceTimerOptions> timers,
     TimeProvider timeProvider,
     ILogger<DeviceIngestionPipeline> logger) : IDeviceMessageSink
@@ -81,6 +87,7 @@ internal sealed partial class DeviceIngestionPipeline(
     {
         Status,
         Telemetry,
+        Ack,
     }
 
     public async Task<IngestionResult> HandleAsync(DeviceMessage message, CancellationToken cancellationToken)
@@ -104,8 +111,9 @@ internal sealed partial class DeviceIngestionPipeline(
             return (Reject(RejectReasons.Topic, null), null);
         }
 
-        // Step 0 (ARCH-DEC-ITER02-22, SR-OCC-01): retained telemetry is rejected before any payload check.
-        if (kind == Kind.Telemetry && message.Retained)
+        // Step 0 (ARCH-DEC-ITER02-22, SR-OCC-01): retained telemetry is rejected before any payload check; same for acks
+        // (mqtt:ack@v1 §3 — a retained ack should never exist).
+        if (kind is Kind.Telemetry or Kind.Ack && message.Retained)
         {
             return (Reject(RejectReasons.Retained, topicDeviceId), null);
         }
@@ -128,7 +136,13 @@ internal sealed partial class DeviceIngestionPipeline(
         using (document)
         {
             var root = document.RootElement;
-            if (!ContractSchemas.IsValid(kind == Kind.Status ? ContractSchemas.Status : ContractSchemas.Telemetry, root))
+            var schema = kind switch
+            {
+                Kind.Status => ContractSchemas.Status,
+                Kind.Telemetry => ContractSchemas.Telemetry,
+                _ => ContractSchemas.Ack,
+            };
+            if (!ContractSchemas.IsValid(schema, root))
             {
                 return (Reject(RejectReasons.Schema, topicDeviceId), null);
             }
@@ -153,6 +167,11 @@ internal sealed partial class DeviceIngestionPipeline(
             if (!string.Equals(envelope.Source, device.ExpectedSource, StringComparison.Ordinal))
             {
                 return (Reject(RejectReasons.SourceMismatch, topicDeviceId), null);
+            }
+
+            if (kind == Kind.Ack)
+            {
+                return ProcessAck(root, envelope, device, receivedAt, topicDeviceId);
             }
 
             var isOffline = kind == Kind.Status && envelope.State == "offline";
@@ -188,7 +207,15 @@ internal sealed partial class DeviceIngestionPipeline(
 
                 var previous = store.Get(envelope.DeviceId);
                 var lastStatusOffline = kind == Kind.Status ? isOffline : previous?.LastStatusOffline ?? false;
-                store.Set(envelope.DeviceId, new DeviceRuntimeState(receivedAt, envelope.SoftwareVersion, lastStatusOffline));
+
+                // mqtt:status@v1 1.0.2: keep the last reported indicator mode + receipt time (Eco/Comfort resync input).
+                var reportsIndicator = kind == Kind.Status && envelope.IndicatorMode is not null;
+                store.Set(envelope.DeviceId, new DeviceRuntimeState(
+                    receivedAt,
+                    envelope.SoftwareVersion,
+                    lastStatusOffline,
+                    reportsIndicator ? envelope.IndicatorMode : previous?.IndicatorMode,
+                    reportsIndicator ? receivedAt : previous?.IndicatorReportedAtUtc));
             }
 
             AcceptedCounter.Add(1, new KeyValuePair<string, object?>("kind", kind == Kind.Status ? "status" : "telemetry"));
@@ -242,7 +269,62 @@ internal sealed partial class DeviceIngestionPipeline(
     [
         $"spacepulse/v1/{Organization.MqttOrgId}/devices/+/status",
         $"spacepulse/v1/{Organization.MqttOrgId}/devices/+/telemetry",
+        $"spacepulse/v1/{Organization.MqttOrgId}/devices/+/ack",
     ];
+
+    /// <summary>Command topic of one device (mqtt:command@v1 §1).</summary>
+    public static string CommandTopic(string deviceId) => $"spacepulse/v1/{Organization.MqttOrgId}/devices/{deviceId}/cmd";
+
+    /// <summary>mqtt:ack@v1 §3 after the registry checks: dedup by messageId (no seq ordering), liveness, event.</summary>
+    private (IngestionResult Result, Func<IOccupancyIngestion, CancellationToken, Task>? Work) ProcessAck(
+        JsonElement root, Envelope envelope, RegisteredDevice device, DateTimeOffset receivedAt, string topicDeviceId)
+    {
+        lock (gate)
+        {
+            if (!tracking.TryGetValue(envelope.DeviceId, out var track))
+            {
+                track = new DeviceTracking();
+                tracking[envelope.DeviceId] = track;
+            }
+
+            if (!track.TryRemember(envelope.MessageId, receivedAt))
+            {
+                return (Reject(RejectReasons.Duplicate, topicDeviceId), null); // QoS 1 redelivery
+            }
+
+            // An accepted ack updates the device's last-seen time (liveness); the last status (online/offline) is kept.
+            var previous = store.Get(envelope.DeviceId);
+            store.Set(
+                envelope.DeviceId,
+                previous is null
+                    ? new DeviceRuntimeState(receivedAt, envelope.SoftwareVersion, LastStatusOffline: false)
+                    : previous with { LastSeenUtc = receivedAt, SoftwareVersion = envelope.SoftwareVersion });
+        }
+
+        AcceptedCounter.Add(1, new KeyValuePair<string, object?>("kind", "ack"));
+        var ack = new IndicatorAckReceived(
+            envelope.DeviceId,
+            device.RoomId,
+            root.GetProperty("commandId").GetGuid(),
+            root.GetProperty("attempt").GetInt32(),
+            ParseAckResult(root.GetProperty("result").GetString()),
+            root.TryGetProperty("reason", out var reason) ? reason.GetString() : null,
+            root.TryGetProperty("indicatorMode", out var mode) ? mode.GetString() : null,
+            root.TryGetProperty("duplicate", out var duplicate) && duplicate.GetBoolean(),
+            receivedAt);
+        LogAckAccepted(logger, ack.DeviceId, ack.CommandId, ack.Attempt, ack.Result);
+        return (IngestionResult.Ok(topicDeviceId), (_, ct) => events.PublishAsync(ack, ct));
+    }
+
+    // Only called after schema validation (enum restricted to these values).
+    private static IndicatorAckResult ParseAckResult(string? value) => value switch
+    {
+        "accepted" => IndicatorAckResult.Accepted,
+        "completed" => IndicatorAckResult.Completed,
+        "rejected" => IndicatorAckResult.Rejected,
+        "failed" => IndicatorAckResult.Failed,
+        _ => IndicatorAckResult.Expired,
+    };
 
     private static bool TryParseTopic(string topic, out string deviceId, out Kind kind)
     {
@@ -262,6 +344,9 @@ internal sealed partial class DeviceIngestionPipeline(
                 break;
             case "telemetry":
                 kind = Kind.Telemetry;
+                break;
+            case "ack":
+                kind = Kind.Ack;
                 break;
             default:
                 return false;
@@ -304,6 +389,9 @@ internal sealed partial class DeviceIngestionPipeline(
     [LoggerMessage(Level = LogLevel.Debug, Message = "MQTT duplicate dropped: deviceId={DeviceId}")]
     private static partial void LogDuplicate(ILogger logger, string deviceId);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Indicator ack accepted: deviceId={DeviceId} commandId={CommandId} attempt={Attempt} result={Result}")]
+    private static partial void LogAckAccepted(ILogger logger, string deviceId, Guid commandId, int attempt, IndicatorAckResult result);
+
     private readonly record struct Envelope(
         Guid MessageId,
         string DeviceId,
@@ -317,7 +405,8 @@ internal sealed partial class DeviceIngestionPipeline(
         string? State,
         string? Reason,
         OccupancyState? Occupancy,
-        SoundReading? Sound)
+        SoundReading? Sound,
+        string? IndicatorMode)
     {
         // Only called after successful schema validation, so required members exist with valid formats.
         public static Envelope Read(JsonElement root) => new(
@@ -337,7 +426,8 @@ internal sealed partial class DeviceIngestionPipeline(
                 : null,
             root.TryGetProperty("sound", out var sound)
                 ? new SoundReading(sound.GetProperty("levelDbA").GetDouble(), sound.GetProperty("calibrated").GetBoolean())
-                : null);
+                : null,
+            root.TryGetProperty("indicatorMode", out var indicatorMode) ? indicatorMode.GetString() : null);
     }
 
     /// <summary><c>sound</c> of mqtt:telemetry@v1 (schema-validated: both members required).</summary>

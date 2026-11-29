@@ -21,6 +21,7 @@ COPY src/backend/Modules/SpacePulse.Modules.Rooms/SpacePulse.Modules.Rooms.cspro
 COPY src/backend/Modules/SpacePulse.Modules.DeviceIntegration/SpacePulse.Modules.DeviceIntegration.csproj src/backend/Modules/SpacePulse.Modules.DeviceIntegration/packages.lock.json src/backend/Modules/SpacePulse.Modules.DeviceIntegration/
 COPY src/backend/Modules/SpacePulse.Modules.Occupancy/SpacePulse.Modules.Occupancy.csproj src/backend/Modules/SpacePulse.Modules.Occupancy/packages.lock.json src/backend/Modules/SpacePulse.Modules.Occupancy/
 COPY src/backend/Modules/SpacePulse.Modules.Bookings/SpacePulse.Modules.Bookings.csproj src/backend/Modules/SpacePulse.Modules.Bookings/packages.lock.json src/backend/Modules/SpacePulse.Modules.Bookings/
+COPY src/backend/Modules/SpacePulse.Modules.Energy/SpacePulse.Modules.Energy.csproj src/backend/Modules/SpacePulse.Modules.Energy/packages.lock.json src/backend/Modules/SpacePulse.Modules.Energy/
 COPY src/backend/SpacePulse.Host/SpacePulse.Host.csproj src/backend/SpacePulse.Host/packages.lock.json src/backend/SpacePulse.Host/
 # Locked mode: fail if packages.lock.json does not match (SEC-REQ-23, deterministic builds).
 RUN dotnet restore src/backend/SpacePulse.Host/SpacePulse.Host.csproj --locked-mode

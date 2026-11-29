@@ -7,13 +7,15 @@ import {
   CancelBookingRequest,
   CreateBookingRequest,
   Device,
+  EcoTimers,
   Room,
   RoomStatusSnapshot,
   ScheduleItem,
+  SustainabilityToday,
   Timers,
 } from '../contracts/rest-spacepulse-api-v1';
 
-/** Typed client for `rest:spacepulse-api@v1` (S1, R1–R4, B1, B2, B4, B5, D1). All instants are UTC ISO strings (`…Z`). */
+/** Typed client for `rest:spacepulse-api@v1` (S1, R1–R4, B1, B2, B4, B5, D1, E1, E2). All instants are UTC ISO strings (`…Z`). */
 @Injectable({ providedIn: 'root' })
 export class SpacePulseApi {
   private readonly http = inject(HttpClient);
@@ -68,5 +70,15 @@ export class SpacePulseApi {
   /** D1 `GET /devices` (FacilityManager) */
   getDevices(): Observable<Device[]> {
     return this.http.get<Device[]>(ApiPaths.devices);
+  }
+
+  /** E1 `GET /sustainability/today` (FacilityManager; Employee → 403) — unrounded KPI figures for today. */
+  getSustainabilityToday(): Observable<SustainabilityToday> {
+    return this.http.get<SustainabilityToday>(ApiPaths.sustainabilityToday);
+  }
+
+  /** E2 `GET /settings/eco-timers` (any role) — effective Eco timers D/M/L + `overrides`. */
+  getEcoTimers(): Observable<EcoTimers> {
+    return this.http.get<EcoTimers>(ApiPaths.settingsEcoTimers);
   }
 }

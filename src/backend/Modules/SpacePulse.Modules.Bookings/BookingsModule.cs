@@ -60,6 +60,7 @@ public static class BookingsModule
         services.AddScoped<BookingCommands>();
         services.AddScoped<TimerSettingsQuery>();
         services.AddScoped<IBookingBoardQueries, BookingBoardQueries>();
+        services.AddScoped<IBookingReleaseQueries, BookingReleaseQueries>();
         services.AddScoped<IIntegrationEventHandler<RoomOccupancyUpdated>, PresenceCheckInHandler>();
         services.AddScoped<IModuleInitializer, BookingsInitializer>();
 

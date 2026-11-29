@@ -16,12 +16,13 @@ import { Announcer } from '../../core/a11y/announcer';
 import { PageHeading } from '../../core/a11y/page-heading';
 import { LiveHub } from '../../core/realtime/live-hub';
 import { TimersService } from '../../core/settings/timers.service';
+import { ecoDemoFooter, EcoTimersService } from '../../core/settings/eco-timers.service';
 import { formatOrgClockSeconds } from '../../shared/time/org-time';
 import { BTN_SECONDARY } from '../../shared/ui/button-classes';
 import { Icon } from '../../shared/ui/icon';
 import { LiveConnectionBanner } from '../../shared/ui/live-connection-banner';
 import { PageAlert } from '../../shared/ui/page-alert';
-import { changePhrase, changeSummary, deriveTile, summaryLine, TileContext, TileView } from './board';
+import { changePhrase, changeSummary, deriveTile, modePhrase, summaryLine, TileContext, TileView } from './board';
 import { LiveBoardStore } from './live-board-store';
 import { RoomStatusTile, TileChange } from './room-status-tile';
 
@@ -39,6 +40,7 @@ export class LiveBoardPreferences {
 
 interface Seen {
   readonly key: string;
+  readonly modeKey: string;
   readonly sequence: number;
 }
 
@@ -163,6 +165,9 @@ interface Seen {
               </li>
             }
           </ul>
+          @if (ecoFooter(); as footer) {
+            <p class="mt-3 text-sm text-text-muted" data-testid="eco-timers-footer">{{ footer }}</p>
+          }
         }
       }
     </div>
@@ -173,6 +178,7 @@ export class LiveStatusPage {
   protected readonly prefs = inject(LiveBoardPreferences);
   private readonly hub = inject(LiveHub);
   private readonly timers = inject(TimersService);
+  private readonly ecoTimers = inject(EcoTimersService);
   private readonly announcer = inject(Announcer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -187,11 +193,15 @@ export class LiveStatusPage {
     serverNowMs: this.store.serverNowMs(),
     staleThresholdSeconds: this.timers.staleThresholdSeconds(),
     asOf: this.store.dataAsOf(),
+    ecoVacantDelaySeconds: this.ecoTimers.timers()?.ecoVacantDelaySeconds ?? null,
   }));
   protected readonly tiles = computed<TileView[]>(() => {
     const ctx = this.context();
     return this.store.rooms().map((room) => deriveTile(room, ctx));
   });
+
+  /** US-020-AC9: demo-timer footer only when D or M is overridden; E2 unavailable ⇒ no footer. */
+  protected readonly ecoFooter = computed(() => ecoDemoFooter(this.ecoTimers.timers()));
 
   private readonly asOfText = computed(() => {
     const at = this.store.dataAsOf();
@@ -234,12 +244,14 @@ export class LiveStatusPage {
   private changeSeq = 0;
   private readonly changeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pendingPhrases = new Map<string, string>();
+  private readonly pendingModePhrases = new Map<string, string>();
   private lastSummaryAt = Number.NEGATIVE_INFINITY;
   private summaryTimer: ReturnType<typeof setTimeout> | undefined;
   private resyncAlertFocused = false;
 
   constructor() {
     this.timers.ensureLoaded();
+    this.ecoTimers.ensureLoaded();
     const destroyRef = inject(DestroyRef);
     const skeletonTimer = setTimeout(() => this.showSkeleton.set(true), SKELETON_DELAY_MS);
     destroyRef.onDestroy(() => {
@@ -283,6 +295,7 @@ export class LiveStatusPage {
   protected toggleAnnounce(): void {
     this.prefs.announceChanges.update((on) => !on);
     this.pendingPhrases.clear();
+    this.pendingModePhrases.clear();
     clearTimeout(this.summaryTimer);
     this.summaryTimer = undefined;
   }
@@ -299,13 +312,24 @@ export class LiveStatusPage {
       return;
     }
     const previous = this.seen;
-    this.seen = new Map(tiles.map((t) => [t.roomId, { key: headlineKey(t), sequence: t.sequence }]));
+    this.seen = new Map(
+      tiles.map((t) => [t.roomId, { key: headlineKey(t), modeKey: t.mode.key, sequence: t.sequence }]),
+    );
     if (previous === null) return;
     for (const tile of tiles) {
       const before = previous.get(tile.roomId);
-      if (!before || before.key === headlineKey(tile)) continue;
-      this.markChanged(tile.roomId);
-      if (tile.sequence !== before.sequence) this.queuePhrase(tile);
+      if (!before) continue;
+      const newData = tile.sequence !== before.sequence;
+      if (before.key !== headlineKey(tile)) {
+        this.markChanged(tile.roomId);
+        if (newData) this.queuePhrase(this.pendingPhrases, tile.roomId, changePhrase(tile));
+      }
+      // Mode (eco-mode spec §5): value change only — no highlight; only transitions into a final state announced.
+      if (newData && before.modeKey !== tile.mode.key) {
+        const phrase = modePhrase(tile);
+        if (phrase) this.queuePhrase(this.pendingModePhrases, tile.roomId, phrase);
+        else this.pendingModePhrases.delete(tile.roomId); // superseded by a non-final state (e.g. pending)
+      }
     }
   }
 
@@ -327,9 +351,9 @@ export class LiveStatusPage {
     );
   }
 
-  private queuePhrase(tile: TileView): void {
+  private queuePhrase(target: Map<string, string>, roomId: string, phrase: string): void {
     if (!this.prefs.announceChanges()) return;
-    this.pendingPhrases.set(tile.roomId, changePhrase(tile));
+    target.set(roomId, phrase);
     if (this.summaryTimer !== undefined) return;
     const wait = this.lastSummaryAt + ANNOUNCE_INTERVAL_MS - Date.now();
     if (wait <= 0) this.flushSummary();
@@ -338,9 +362,12 @@ export class LiveStatusPage {
 
   private flushSummary(): void {
     this.summaryTimer = undefined;
-    if (this.pendingPhrases.size === 0 || !this.prefs.announceChanges()) return;
-    this.announcer.announce(changeSummary([...this.pendingPhrases.values()]));
+    // Headline changes are listed before mode changes; shared budget of 3 items + "and n more" (§5).
+    const phrases = [...this.pendingPhrases.values(), ...this.pendingModePhrases.values()];
+    if (phrases.length === 0 || !this.prefs.announceChanges()) return;
+    this.announcer.announce(changeSummary(phrases));
     this.pendingPhrases.clear();
+    this.pendingModePhrases.clear();
     this.lastSummaryAt = Date.now();
   }
 

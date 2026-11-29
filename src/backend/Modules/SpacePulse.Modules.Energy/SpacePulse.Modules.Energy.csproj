@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\SpacePulse.BuildingBlocks\SpacePulse.BuildingBlocks.csproj" />
+    <!-- Allowed arrows (feat-007-008 design §1, ARCH-DEC-ITER04-2): Energy → Occupancy/Bookings/DeviceIntegration/Rooms .Contracts only (architecture tests). -->
+    <ProjectReference Include="..\SpacePulse.Modules.Occupancy\SpacePulse.Modules.Occupancy.csproj" />
+    <ProjectReference Include="..\SpacePulse.Modules.Bookings\SpacePulse.Modules.Bookings.csproj" />
+    <ProjectReference Include="..\SpacePulse.Modules.DeviceIntegration\SpacePulse.Modules.DeviceIntegration.csproj" />
+    <ProjectReference Include="..\SpacePulse.Modules.Rooms\SpacePulse.Modules.Rooms.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpacePulse.Modules.Energy.Tests" />
+  </ItemGroup>
+</Project>

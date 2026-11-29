@@ -2,8 +2,9 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, EnvironmentProviders, Provider } from '@angular/core';
 import { provideRouter, Routes } from '@angular/router';
-import { ApiPaths, Me, Timers } from '../contracts/rest-spacepulse-api-v1';
+import { ApiPaths, EcoTimers, Me, Timers } from '../contracts/rest-spacepulse-api-v1';
 import { apiInterceptor } from '../core/http/api.interceptor';
+import { DEMO_ECO_TIMERS } from './eco-fixtures';
 import { provideFakeHub } from './fake-hub';
 
 @Component({ selector: 'app-dummy', template: '' })
@@ -36,12 +37,20 @@ export const DEMO_TIMERS: Timers = {
   overrides: ['gracePeriodSeconds'],
 };
 
-/** Answers every pending S1 request (TimersService caches the first success). */
-export function flushTimers(http: HttpTestingController, timers: Timers = DEMO_TIMERS): void {
+/** Answers every pending S1 request (TimersService caches the first success) and every pending E2 request. */
+export function flushTimers(
+  http: HttpTestingController,
+  timers: Timers = DEMO_TIMERS,
+  ecoTimers: EcoTimers = DEMO_ECO_TIMERS,
+): void {
   http
     .match(ApiPaths.settingsTimers)
     .filter((req) => !req.cancelled)
     .forEach((req) => req.flush(timers));
+  http
+    .match(ApiPaths.settingsEcoTimers)
+    .filter((req) => !req.cancelled)
+    .forEach((req) => req.flush(ecoTimers));
 }
 
 /** Flushes microtasks (promise chains inside services/guards). */

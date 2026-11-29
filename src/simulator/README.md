@@ -84,6 +84,28 @@ Request hygiene (security-requirements §8b, SR-PNL-01…09):
 - Every response carries a strict CSP, `X-Frame-Options: DENY`, `nosniff`, `no-referrer` and `no-store`.
 - The access log records only method, path, status and duration. A panel error never stops heartbeats or the health file.
 
+## Simulated Eco/Comfort indicator (FEAT-007)
+
+Every simulated device has an **in-memory** indicator (no real actuation, BR-025) that boots in
+`comfort`. It implements the device side of `mqtt:command@v1` §5 / `mqtt:ack@v1`
+(`src/spacepulse_simulator/indicator.py`):
+
+- On every connect the device subscribes to its own `spacepulse/v1/{orgId}/devices/{deviceId}/cmd`
+  (QoS 1) **before** publishing `online/connect`.
+- `setIndicatorMode` is handled on the MQTT network thread: valid ⇒ mode set, ack `completed` with
+  `indicatorMode` on `.../ack` (QoS 1, not retained), then a retained status `reason: change`.
+  Every status (`connect`/`heartbeat`/`change`) carries the current `indicatorMode`.
+- Schema-invalid with a UUID `commandId` ⇒ `rejected/invalid_command`; other `deviceId` ⇒
+  `rejected/wrong_device`; `expiresAt ≤ issuedAt` ⇒ `rejected/invalid_command`; past `expiresAt` ⇒
+  `expired/expired` (not executed); non-JSON/unattributable ⇒ dropped and counted.
+- The last 16 `commandId`s are remembered: a repeated `commandId` re-publishes the stored ack with
+  `duplicate: true` (new `messageId`/`seq`, attempt of the received copy) and is never re-executed.
+- Offline in the panel or script (graceful or silent) ⇒ commands are neither executed nor acked
+  nor remembered. A simulated reboot (`go_online(reboot=True)`) returns to `comfort`.
+- The panel card shows **"Indicator: Eco (SIMULATED)"** / "Indicator: Comfort (SIMULATED)"
+  (`GET /api/rooms` → `rooms[].indicator`). It is read-only: only backend commands change it.
+  Scenario mode logs `device=… indicator=eco commandId=… result=…` instead.
+
 ## Health check (containers)
 
 After each heartbeat round in which **all** devices published, the process touches `SIM_HEALTH_FILE`.

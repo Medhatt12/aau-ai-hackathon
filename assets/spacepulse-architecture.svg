@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="920" viewBox="0 0 1400 920" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="arrowGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrowOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+  </defs>
+
+  <rect width="1400" height="920" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="40" y="48" font-size="28" font-weight="700" fill="#0f172a">SpacePulse — current architecture</text>
+  <text x="40" y="76" font-size="15" fill="#475569">The Infineon PSoC Edge E84 board would sit in each meeting room. We have no kit, so a device simulator replaces it and uses the same MQTT contract.</text>
+
+  <!-- Zones -->
+  <rect x="20" y="100" width="420" height="800" rx="14" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+  <text x="40" y="128" font-size="14" font-weight="700" fill="#9a3412" letter-spacing="1">EDGE — IN THE MEETING ROOM</text>
+  <rect x="460" y="100" width="920" height="800" rx="14" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="480" y="128" font-size="14" font-weight="700" fill="#3730a3" letter-spacing="1">PLATFORM — LOCAL CONTAINERS (PODMAN COMPOSE)</text>
+
+  <!-- Infineon board (planned, not available) -->
+  <rect x="40" y="145" width="380" height="265" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="58" y="175" font-size="18" font-weight="700" fill="#475569">Infineon PSoC Edge E84 Eval Kit</text>
+  <text x="58" y="197" font-size="13" fill="#64748b">Planned device per room — no kit available (DEC-013)</text>
+  <text x="58" y="227" font-size="14" fill="#475569">• XENSIV 60 GHz radar → presence</text>
+  <text x="58" y="250" font-size="14" fill="#475569">• PDM microphone → noise level dB(A)</text>
+  <text x="58" y="273" font-size="14" fill="#475569">• User LED / 4.3" display → Eco/Comfort</text>
+  <text x="58" y="296" font-size="14" fill="#475569">• AIROC Wi-Fi + MQTT client, SNTP</text>
+  <text x="58" y="319" font-size="14" fill="#475569">• Heartbeat, Last Will, reconnect</text>
+  <text x="58" y="348" font-size="13" fill="#64748b">deviceId pse84-*  ·  source: physical</text>
+  <rect x="58" y="362" width="236" height="30" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="176" y="383" font-size="14" font-weight="700" fill="#b91c1c" text-anchor="middle">NOT IN DEMO — UNVERIFIED</text>
+
+  <!-- Replaced-by arrow -->
+  <line x1="230" y1="414" x2="230" y2="478" stroke="#c2410c" stroke-width="4" marker-end="url(#arrowOrange)"/>
+  <rect x="250" y="428" width="160" height="30" rx="15" fill="#c2410c"/>
+  <text x="330" y="448" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">replaced by</text>
+
+  <!-- Simulator -->
+  <rect x="40" y="485" width="380" height="270" rx="12" fill="#ffffff" stroke="#c2410c" stroke-width="2.5"/>
+  <rect x="300" y="497" width="106" height="26" rx="5" fill="#c2410c"/>
+  <text x="353" y="515" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">SIMULATED</text>
+  <text x="58" y="515" font-size="18" font-weight="700" fill="#0f172a">Device simulator</text>
+  <text x="58" y="537" font-size="13" fill="#475569">Python · paho-mqtt · 6 virtual devices</text>
+  <text x="58" y="556" font-size="13" fill="#475569">sim-orion-01 … sim-cygnus-01 (one per room)</text>
+  <text x="58" y="586" font-size="14" fill="#0f172a">• Presence: occupied / vacant / unknown</text>
+  <text x="58" y="609" font-size="14" fill="#0f172a">• Noise level dB(A) (relative, uncalibrated)</text>
+  <text x="58" y="632" font-size="14" fill="#0f172a">• Eco/Comfort indicator + command ack</text>
+  <text x="58" y="655" font-size="14" fill="#0f172a">• Heartbeat 10 s, Last Will, online/offline</text>
+  <text x="58" y="678" font-size="14" fill="#0f172a">• Faults: offline (graceful/silent), reboot</text>
+  <text x="58" y="710" font-size="13" fill="#64748b">deviceId sim-*  ·  source: simulated</text>
+  <text x="58" y="732" font-size="13" fill="#64748b">Own MQTT login per device, same ACL as hardware</text>
+
+  <!-- Inputs to simulator -->
+  <rect x="40" y="800" width="182" height="84" rx="10" fill="#ffffff" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="131" y="825" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Control panel</text>
+  <text x="131" y="846" font-size="12" fill="#475569" text-anchor="middle">localhost:8090 (operator)</text>
+  <text x="131" y="864" font-size="12" fill="#475569" text-anchor="middle">presence · noise · online</text>
+  <rect x="238" y="800" width="182" height="84" rx="10" fill="#ffffff" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="329" y="825" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Camera bridge</text>
+  <text x="329" y="846" font-size="12" fill="#475569" text-anchor="middle">optional, laptop webcam</text>
+  <text x="329" y="864" font-size="12" fill="#475569" text-anchor="middle">stand-in for radar presence</text>
+  <line x1="131" y1="798" x2="131" y2="760" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="329" y1="798" x2="329" y2="760" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- MQTT broker -->
+  <rect x="490" y="400" width="250" height="250" rx="12" fill="#ffffff" stroke="#6366f1" stroke-width="2"/>
+  <text x="615" y="432" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">MQTT broker</text>
+  <text x="615" y="453" font-size="13" fill="#475569" text-anchor="middle">Eclipse Mosquitto 2</text>
+  <text x="508" y="484" font-size="13" fill="#0f172a">• Per-device login + ACL</text>
+  <text x="508" y="505" font-size="13" fill="#0f172a">• QoS 1, retained status</text>
+  <text x="508" y="534" font-size="12" font-weight="700" fill="#3730a3">spacepulse/v1/aau/devices/{id}/</text>
+  <text x="520" y="555" font-size="12" fill="#334155">telemetry   device → backend</text>
+  <text x="520" y="574" font-size="12" fill="#334155">status        device → backend</text>
+  <text x="520" y="593" font-size="12" fill="#334155">ack            device → backend</text>
+  <text x="520" y="612" font-size="12" fill="#334155">cmd           backend → device</text>
+  <text x="615" y="637" font-size="12" fill="#64748b" text-anchor="middle">Contract mqtt:*@v1 (JSON Schema)</text>
+
+  <!-- Board -> broker (future, dashed) -->
+  <path d="M422,275 C470,275 470,430 488,440" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrowGrey)"/>
+  <text x="482" y="330" font-size="12" fill="#64748b">same contract</text>
+  <text x="482" y="346" font-size="12" fill="#64748b">(future board)</text>
+
+  <!-- Simulator <-> broker -->
+  <line x1="422" y1="590" x2="486" y2="590" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="488" y1="620" x2="424" y2="620" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="425" y="580" font-size="10" fill="#334155">telemetry</text>
+  <text x="440" y="638" font-size="11" fill="#334155">cmd</text>
+
+  <!-- Backend -->
+  <rect x="800" y="250" width="340" height="470" rx="12" fill="#ffffff" stroke="#4f46e5" stroke-width="2.5"/>
+  <text x="970" y="282" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Backend — ASP.NET Core (.NET 10)</text>
+  <text x="970" y="302" font-size="13" fill="#475569" text-anchor="middle">Modular monolith · REST /api · SignalR hub</text>
+
+  <rect x="818" y="318" width="304" height="58" rx="8" fill="#e0e7ff"/>
+  <text x="832" y="341" font-size="14" font-weight="700" fill="#1e1b4b">Device Integration</text>
+  <text x="832" y="362" font-size="12" fill="#334155">MQTTnet · validate · dedup · order · publish cmd</text>
+
+  <rect x="818" y="384" width="304" height="58" rx="8" fill="#e0e7ff"/>
+  <text x="832" y="407" font-size="14" font-weight="700" fill="#1e1b4b">Occupancy</text>
+  <text x="832" y="428" font-size="12" fill="#334155">live room state · stale → Unknown · noise class</text>
+
+  <rect x="818" y="450" width="304" height="58" rx="8" fill="#e0e7ff"/>
+  <text x="832" y="473" font-size="14" font-weight="700" fill="#1e1b4b">Bookings</text>
+  <text x="832" y="494" font-size="12" fill="#334155">book · check-in · ghost auto-release · release early</text>
+
+  <rect x="818" y="516" width="304" height="58" rx="8" fill="#e0e7ff"/>
+  <text x="832" y="539" font-size="14" font-weight="700" fill="#1e1b4b">Energy</text>
+  <text x="832" y="560" font-size="12" fill="#334155">Eco/Comfort rules · commands + acks · kWh estimate</text>
+
+  <rect x="818" y="582" width="148" height="50" rx="8" fill="#e0e7ff"/>
+  <text x="892" y="612" font-size="14" font-weight="700" fill="#1e1b4b" text-anchor="middle">Rooms</text>
+  <rect x="974" y="582" width="148" height="50" rx="8" fill="#e0e7ff"/>
+  <text x="1048" y="612" font-size="14" font-weight="700" fill="#1e1b4b" text-anchor="middle">Identity</text>
+  <text x="970" y="662" font-size="12" fill="#475569" text-anchor="middle">roles: Employee · Facility manager</text>
+  <text x="970" y="682" font-size="12" fill="#475569" text-anchor="middle">cookie auth · CSRF · rate limits</text>
+
+  <!-- Broker <-> backend -->
+  <line x1="742" y1="500" x2="796" y2="400" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="796" y1="352" x2="742" y2="452" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="742" y="372" font-size="11" fill="#334155">cmd</text>
+  <text x="752" y="520" font-size="11" fill="#334155">MQTT</text>
+
+  <!-- Database -->
+  <ellipse cx="970" cy="770" rx="90" ry="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <path d="M880,770 L880,840 A90,14 0 0 0 1060,840 L1060,770" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <text x="970" y="808" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">SQLite</text>
+  <text x="970" y="828" font-size="12" fill="#475569" text-anchor="middle">EF Core · slot-claim index</text>
+  <line x1="970" y1="722" x2="970" y2="752" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- nginx -->
+  <rect x="1190" y="410" width="170" height="90" rx="12" fill="#ffffff" stroke="#6366f1" stroke-width="2"/>
+  <text x="1275" y="443" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">nginx</text>
+  <text x="1275" y="464" font-size="12" fill="#475569" text-anchor="middle">static app + proxy</text>
+  <text x="1275" y="482" font-size="12" fill="#475569" text-anchor="middle">/api · /hubs · CSP</text>
+  <line x1="1188" y1="455" x2="1144" y2="455" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Browser -->
+  <rect x="1190" y="150" width="170" height="215" rx="12" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+  <text x="1275" y="180" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Browser</text>
+  <text x="1275" y="199" font-size="12" fill="#475569" text-anchor="middle">Angular web app</text>
+  <text x="1205" y="226" font-size="13" fill="#0f172a">• Find &amp; book rooms</text>
+  <text x="1205" y="248" font-size="13" fill="#0f172a">• My bookings, check-in</text>
+  <text x="1205" y="270" font-size="13" fill="#0f172a">• Live room board</text>
+  <text x="1205" y="292" font-size="13" fill="#0f172a">• Devices (FM)</text>
+  <text x="1205" y="314" font-size="13" fill="#0f172a">• Sustainability (FM)</text>
+  <text x="1275" y="346" font-size="11" fill="#64748b" text-anchor="middle">Emma · Ben · Felix</text>
+  <line x1="1275" y1="367" x2="1275" y2="406" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="1260" y="392" font-size="11" fill="#334155" text-anchor="end">REST + SignalR</text>
+
+  <!-- Legend -->
+  <rect x="1150" y="560" width="215" height="140" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="1164" y="584" font-size="13" font-weight="700" fill="#0f172a">Legend</text>
+  <line x1="1164" y1="606" x2="1204" y2="606" stroke="#334155" stroke-width="2.5"/>
+  <text x="1212" y="610" font-size="12" fill="#334155">running today</text>
+  <line x1="1164" y1="630" x2="1204" y2="630" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="1212" y="634" font-size="12" fill="#334155">planned, not available</text>
+  <rect x="1164" y="646" width="40" height="18" rx="4" fill="#c2410c"/>
+  <text x="1212" y="660" font-size="12" fill="#334155">SIMULATED in demo</text>
+  <text x="1164" y="688" font-size="11" fill="#64748b">Only results leave the device.</text>
+</svg>

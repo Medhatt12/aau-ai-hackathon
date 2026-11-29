@@ -26,5 +26,7 @@
     <!-- Shared contract fixtures (single source: docs/architecture/contracts/fixtures). -->
     <None Include="$(SpacePulseContractsDir)fixtures\mqtt-status-v1-*.*" Link="fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(SpacePulseContractsDir)fixtures\mqtt-telemetry-v1-*.*" Link="fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(SpacePulseContractsDir)fixtures\mqtt-ack-v1-*.*" Link="fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(SpacePulseContractsDir)fixtures\mqtt-command-v1-*.*" Link="fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

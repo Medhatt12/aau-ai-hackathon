@@ -20,10 +20,16 @@ from jsonschema import Draft202012Validator
 SCHEMA_VERSION = "1.0"
 STATUS = "status"
 TELEMETRY = "telemetry"
+ACK = "ack"
+COMMAND = "command"
 SCHEMA_FILES = {
     STATUS: "mqtt-status-v1.schema.json",
     TELEMETRY: "mqtt-telemetry-v1.schema.json",
+    ACK: "mqtt-ack-v1.schema.json",
+    COMMAND: "mqtt-command-v1.schema.json",
 }
+# Topic suffix per message kind (mqtt:command@v1 §1: the command topic ends in ``/cmd``).
+TOPIC_SUFFIX = {STATUS: "status", TELEMETRY: "telemetry", ACK: "ack", COMMAND: "cmd"}
 QOS = 1
 MAX_PAYLOAD_BYTES = 2048
 
@@ -31,10 +37,10 @@ Payload = dict[str, Any]
 
 
 def topic(org_id: str, device_id: str, kind: str) -> str:
-    """``spacepulse/v1/{orgId}/devices/{deviceId}/{kind}``."""
-    if kind not in SCHEMA_FILES:
+    """``spacepulse/v1/{orgId}/devices/{deviceId}/{suffix}`` for a message kind (``command`` -> ``cmd``)."""
+    if kind not in TOPIC_SUFFIX:
         raise ValueError(f"unknown message kind {kind!r}")
-    return f"spacepulse/v1/{org_id}/devices/{device_id}/{kind}"
+    return f"spacepulse/v1/{org_id}/devices/{device_id}/{TOPIC_SUFFIX[kind]}"
 
 
 def utc_now_iso(now: datetime | None = None) -> str:
@@ -113,6 +119,10 @@ class PayloadFactory:
     def last_seq(self) -> int:
         return self._seq
 
+    def now(self) -> datetime:
+        """Device wall clock (UTC); the same clock stamps ``deviceTime`` and checks command expiry."""
+        return self._clock().astimezone(UTC)
+
     def rebooted(self) -> PayloadFactory:
         """Factory for a simulated device reboot: new ``bootId``, ``seq`` restarts at 1, uptime 0."""
         return PayloadFactory(
@@ -175,6 +185,30 @@ class PayloadFactory:
         """Last Will, composed at connect time: ``seq`` 0, connect-time ``deviceTime``."""
         payload = self._envelope(0)
         payload.update({"state": "offline", "reason": "lwt"})
+        return payload
+
+    def ack(
+        self,
+        command_id: str,
+        attempt: int,
+        result: str,
+        *,
+        reason: str | None = None,
+        indicator_mode: str | None = None,
+        duplicate: bool = False,
+    ) -> Payload:
+        """``mqtt:ack@v1``: envelope (new ``messageId``/``seq``) + correlation and result.
+
+        The ack schema allows no ``sim`` block; simulated acks are labelled by ``source: simulated``.
+        """
+        payload = self._envelope(self._next_seq())
+        payload.update({"commandId": command_id, "attempt": attempt, "result": result})
+        if reason is not None:
+            payload["reason"] = reason
+        if indicator_mode is not None:
+            payload["indicatorMode"] = indicator_mode
+        if duplicate:
+            payload["duplicate"] = True
         return payload
 
     def telemetry(self, body: Payload) -> Payload:

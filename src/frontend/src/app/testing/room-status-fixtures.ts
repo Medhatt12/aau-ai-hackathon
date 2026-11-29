@@ -1,4 +1,4 @@
-import { NoiseLevel, RoomNoise, RoomStatus, RoomStatusSnapshot } from '../contracts/rest-spacepulse-api-v1';
+import { NoiseLevel, RoomEnergy, RoomNoise, RoomStatus, RoomStatusSnapshot } from '../contracts/rest-spacepulse-api-v1';
 import { RoomStatusChangedMessage } from '../contracts/signalr-room-status-v1';
 
 export interface RoomStatusOverrides {
@@ -8,6 +8,8 @@ export interface RoomStatusOverrides {
   readonly occupancy?: Partial<RoomStatus['occupancy']>;
   /** `undefined` ⇒ default Quiet 35 dB(A) uncalibrated; `null` here is passed through. */
   readonly noise?: RoomNoise | null;
+  /** v1.2 `RoomEnergy`; default `null`. */
+  readonly energy?: RoomEnergy | null;
 }
 
 /** Contract v1.1 noise value (`level` Unknown ⇒ nulls). */
@@ -33,7 +35,7 @@ export function roomStatus(roomId: string, name: string, overrides: RoomStatusOv
       receivedAtUtc: '2026-11-27T09:10:30Z',
     },
     noise: overrides.noise === undefined ? noiseOf('Quiet', 35) : overrides.noise,
-    energy: null,
+    energy: overrides.energy ?? null,
   };
   return {
     ...base,

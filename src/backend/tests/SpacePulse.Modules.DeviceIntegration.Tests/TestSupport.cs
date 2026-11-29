@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using SpacePulse.BuildingBlocks.Events;
 using SpacePulse.Modules.DeviceIntegration.Application;
 using SpacePulse.Modules.DeviceIntegration.Contracts;
 using SpacePulse.Modules.DeviceIntegration.Domain;
@@ -31,6 +32,23 @@ internal static class Fixtures
     public static string StatusTopic(string deviceId) => $"spacepulse/v1/aau/devices/{deviceId}/status";
 
     public static string TelemetryTopic(string deviceId) => $"spacepulse/v1/aau/devices/{deviceId}/telemetry";
+
+    public static string AckTopic(string deviceId) => $"spacepulse/v1/aau/devices/{deviceId}/ack";
+}
+
+/// <summary>Records every published integration event (thread-safe).</summary>
+internal sealed class RecordingEvents : IIntegrationEventPublisher
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<object> events = new();
+
+    public IReadOnlyList<object> All => events.ToArray();
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : class
+    {
+        events.Enqueue(integrationEvent);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class IngestionHarness
@@ -40,9 +58,15 @@ internal sealed class IngestionHarness
     public IngestionHarness(params RegisteredDevice[] extraDevices)
     {
         Registry.Load(DeviceSeed.Create().Concat(extraDevices));
-        Pipeline = new DeviceIngestionPipeline(Registry, Store, Occupancy, Options.Create(Timers), Time, new LoggerFactory([Logs]).CreateLogger<DeviceIngestionPipeline>());
+        Pipeline = new DeviceIngestionPipeline(Registry, Store, Occupancy, Events, Options.Create(Timers), Time, new LoggerFactory([Logs]).CreateLogger<DeviceIngestionPipeline>());
         Queries = new DeviceQueries(Registry, Store, Time, Options.Create(Timers));
+        Indicators = new IndicatorDevices(Registry, Store, Time, Options.Create(Timers));
     }
+
+    /// <summary>Integration events published by the pipeline (FEAT-007: <c>IndicatorAckReceived</c>).</summary>
+    public RecordingEvents Events { get; } = new();
+
+    public IndicatorDevices Indicators { get; }
 
     public FakeTimeProvider Time { get; } = new(Start);
 

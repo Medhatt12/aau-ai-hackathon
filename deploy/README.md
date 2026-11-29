@@ -19,7 +19,7 @@ Status: **full stack** (ITER-00-T05b): `broker` → `backend` → `frontend` (ng
 | `scripts/stop.(ps1\|sh)` | `down` (keeps volumes; `-Volumes` / `-v` deletes them) |
 | `scripts/new-env.(ps1\|sh)` | Create `.env` from `.env.example` with random 32-char passwords and a 48-char `CAMERA_BRIDGE_TOKEN` (never printed) |
 | `scripts/wait-healthy.(ps1\|sh)` | Poll container health (and optional URLs) until healthy or timeout (default 90 s) |
-| `scripts/acl-smoke.(ps1\|sh)` + `acl-smoke-inner.sh` | Automated broker ACL smoke test (SEC-REQ-13) |
+| `scripts/acl-smoke.(ps1\|sh)` + `acl-smoke-inner.sh` | Automated broker ACL smoke test (SEC-REQ-13), incl. cmd/ack path negatives + controls (SEC-I4-01) |
 | `../.containerignore` | Allow-list build context (repo root): only `src/{backend,frontend,simulator}`, contract schemas, `deploy/nginx`; never `.env*`, `.git`, `bin/obj/node_modules/dist` |
 
 Setup, start/stop and demo run steps are kept out of the repository (local, git-ignored documentation).

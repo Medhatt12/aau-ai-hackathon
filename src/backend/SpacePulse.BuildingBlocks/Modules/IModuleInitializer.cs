@@ -21,4 +21,7 @@ public static class ModuleOrder
     public const int DeviceIntegration = 30;
     public const int Occupancy = 40;
     public const int Bookings = 50;
+
+    /// <summary>60 is reserved for Rewards (FEAT-006).</summary>
+    public const int Energy = 70;
 }

@@ -110,6 +110,9 @@ services:
       # ITER-02 (design §7): demo grace timer. Backend validates 30-3600 s at startup
       # (fails fast otherwise); app default 600 s. CheckInLead / StaleThreshold keep defaults.
       SpacePulse__Timers__GracePeriodSeconds: ${SPACEPULSE_GRACE_PERIOD_SECONDS:-60}
+      # ITER-04 (feat-007-008 design §4.3): demo Eco timers D / M (validated 30-3600 s; app defaults 600 / 300 s).
+      SpacePulse__Timers__EcoVacantDelaySeconds: ${SPACEPULSE_ECO_VACANT_DELAY_SECONDS:-60}
+      SpacePulse__Timers__EcoMinIntervalSeconds: ${SPACEPULSE_ECO_MIN_INTERVAL_SECONDS:-60}
     volumes:
       # SQLite file (owned by the non-root app user, pre-created in the image).
       - backend-data:/data

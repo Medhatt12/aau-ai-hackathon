@@ -278,6 +278,17 @@
           "SpacePulse.Modules.Occupancy": "[1.0.0, )"
         }
       },
+      "spacepulse.modules.energy": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )",
+          "SpacePulse.BuildingBlocks": "[1.0.0, )",
+          "SpacePulse.Modules.Bookings": "[1.0.0, )",
+          "SpacePulse.Modules.DeviceIntegration": "[1.0.0, )",
+          "SpacePulse.Modules.Occupancy": "[1.0.0, )",
+          "SpacePulse.Modules.Rooms": "[1.0.0, )"
+        }
+      },
       "spacepulse.modules.identity": {
         "type": "Project",
         "dependencies": {

@@ -315,8 +315,10 @@ test('US-005-AC1/AC2/AC4 + US-006-AC3 + SR-BKG IDOR (API): conflict rejected ide
 test('US-006-AC2 (API): cancel a booking starting in ~2 h → Cancelled; slot bookable by Ben within 2 s; no EcoPoints', async () => {
   const today = viennaToday();
   const startMin = Math.ceil((viennaMinutes() + 120) / 15) * 15;
-  const date = startMin + 60 <= 22 * 60 ? today : addDays(today, 1);
-  const from = startMin + 60 <= 22 * 60 ? clock(startMin) : '09:00';
+  // Same day only if the slot lies inside bookable hours 07:00–22:00 (QA ITER-04: run after 00:00 picked 02:15 → 400).
+  const sameDay = startMin >= 7 * 60 && startMin + 60 <= 22 * 60;
+  const date = sameDay ? today : addDays(today, 1);
+  const from = sameDay ? clock(startMin) : '09:00';
   const to = clock(Number(from.slice(0, 2)) * 60 + Number(from.slice(3)) + 60);
   const free = await emma.availability(utcOf(date, from), utcOf(date, to), 1);
   const room = ids(free.body)[0];

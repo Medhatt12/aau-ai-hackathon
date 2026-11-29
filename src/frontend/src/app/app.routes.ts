@@ -50,6 +50,20 @@ export const routes: Routes = [
         loadComponent: () => import('./features/errors/error-pages').then((m) => m.NotPermitted),
       },
       {
+        // US-023 Sustainability dashboard — FacilityManager variant (eco-mode spec §7)
+        path: 'sustainability',
+        title: 'Sustainability — SpacePulse',
+        canMatch: [roleMatch('FacilityManager')],
+        loadComponent: () =>
+          import('./features/sustainability/sustainability-page').then((m) => m.SustainabilityPage),
+      },
+      {
+        // Everyone else: Not permitted, rendered in place (same URL, no redirect — Devices pattern)
+        path: 'sustainability',
+        title: 'Sustainability — SpacePulse',
+        loadComponent: () => import('./features/errors/error-pages').then((m) => m.NotPermitted),
+      },
+      {
         path: '**',
         title: 'Page not found — SpacePulse',
         loadComponent: () => import('./features/errors/error-pages').then((m) => m.NotFound),

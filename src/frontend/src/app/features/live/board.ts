@@ -2,6 +2,7 @@ import { NoiseLevel, RoomStatus } from '../../contracts/rest-spacepulse-api-v1';
 import { isRoomStatus } from '../../core/realtime/live-hub';
 import { formatOrgClock, formatOrgClockSeconds, localDateOf } from '../../shared/time/org-time';
 import { IconName } from '../../shared/ui/icon';
+import { deriveMode, ModeView } from './mode';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reducer — contract client obligations C1–C3 (signalr-room-status-v1 §3, feat-003-004 design §6.4)
@@ -81,6 +82,8 @@ export interface TileContext {
   readonly staleThresholdSeconds: number;
   /** "Data as of" instant for the paused " (as of hh:mm:ss)" suffix of the Booking value. */
   readonly asOf: Date | null;
+  /** E2 Eco vacancy delay D for the mode reason line (absent / null ⇒ no D-dependent reason text). */
+  readonly ecoVacantDelaySeconds?: number | null;
 }
 
 export interface TileView {
@@ -100,6 +103,8 @@ export interface TileView {
   readonly sequence: number;
   /** US-034 noise indicator (text chip, separate from occupancy). */
   readonly noise: NoiseView;
+  /** US-020/US-021 Eco/Comfort mode row (eco-mode spec §2/§3). */
+  readonly mode: ModeView;
 }
 
 /**
@@ -265,7 +270,19 @@ export function deriveTile(room: RoomStatus, ctx: TileContext): TileView {
     hasSensor: room.occupancy.unknownReason !== 'NoSensor',
     sequence: room.sequence,
     noise: deriveNoise(room, ctx.paused),
+    mode: deriveMode(room.energy, {
+      hasDevice: room.occupancy.unknownReason !== 'NoSensor',
+      ecoVacantDelaySeconds: ctx.ecoVacantDelaySeconds ?? null,
+      fallbackEvidence: typeof evidence === 'string' ? evidence : null,
+      paused: ctx.paused,
+      pausedAsOf: ctx.asOf,
+    }),
   };
+}
+
+/** Mode change phrase for the opt-in summary (eco-mode spec §5): "Orion mode now Eco, confirmed" — final states only. */
+export function modePhrase(tile: TileView): string | null {
+  return tile.mode.finalPhrase ? `${tile.name} ${tile.mode.finalPhrase}` : null;
 }
 
 /** §7 summary line: counts by headline (zeros kept) + sensor coverage. */

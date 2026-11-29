@@ -2,6 +2,7 @@
   <Folder Name="/Modules/">
     <Project Path="Modules/SpacePulse.Modules.Bookings/SpacePulse.Modules.Bookings.csproj" />
     <Project Path="Modules/SpacePulse.Modules.DeviceIntegration/SpacePulse.Modules.DeviceIntegration.csproj" />
+    <Project Path="Modules/SpacePulse.Modules.Energy/SpacePulse.Modules.Energy.csproj" />
     <Project Path="Modules/SpacePulse.Modules.Identity/SpacePulse.Modules.Identity.csproj" />
     <Project Path="Modules/SpacePulse.Modules.Occupancy/SpacePulse.Modules.Occupancy.csproj" />
     <Project Path="Modules/SpacePulse.Modules.Rooms/SpacePulse.Modules.Rooms.csproj" />
@@ -11,6 +12,7 @@
     <Project Path="tests/SpacePulse.Architecture.Tests/SpacePulse.Architecture.Tests.csproj" />
     <Project Path="tests/SpacePulse.Modules.Bookings.Tests/SpacePulse.Modules.Bookings.Tests.csproj" />
     <Project Path="tests/SpacePulse.Modules.DeviceIntegration.Tests/SpacePulse.Modules.DeviceIntegration.Tests.csproj" />
+    <Project Path="tests/SpacePulse.Modules.Energy.Tests/SpacePulse.Modules.Energy.Tests.csproj" />
     <Project Path="tests/SpacePulse.Modules.Occupancy.Tests/SpacePulse.Modules.Occupancy.Tests.csproj" />
   </Folder>
   <Project Path="SpacePulse.BuildingBlocks/SpacePulse.BuildingBlocks.csproj" />

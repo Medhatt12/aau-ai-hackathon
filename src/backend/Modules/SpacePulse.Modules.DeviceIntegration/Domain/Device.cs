@@ -27,8 +27,17 @@ internal static class DeviceSeed
             .ToList();
 }
 
-/// <summary>Latest accepted device facts (in memory; "Unknown" means nothing valid received since backend start).</summary>
-internal sealed record DeviceRuntimeState(DateTimeOffset LastSeenUtc, string SoftwareVersion, bool LastStatusOffline);
+/// <summary>
+/// Latest accepted device facts (in memory; "Unknown" means nothing valid received since backend start).
+/// <paramref name="IndicatorMode"/>/<paramref name="IndicatorReportedAtUtc"/>: last accepted <c>status.indicatorMode</c> and its
+/// backend receipt time (mqtt:status@v1 1.0.2, used for Eco/Comfort resync).
+/// </summary>
+internal sealed record DeviceRuntimeState(
+    DateTimeOffset LastSeenUtc,
+    string SoftwareVersion,
+    bool LastStatusOffline,
+    string? IndicatorMode = null,
+    DateTimeOffset? IndicatorReportedAtUtc = null);
 
 /// <summary>D1 connection rule (rest-api-v1 §2, mqtt:status@v1 §2, BR-016).</summary>
 internal static class DeviceConnectionRule

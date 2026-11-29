@@ -1,4 +1,5 @@
 using SpacePulse.Modules.Bookings.Contracts;
+using SpacePulse.Modules.Energy.Contracts;
 
 namespace SpacePulse.Host.Realtime;
 
@@ -15,7 +16,7 @@ public sealed record RoomStatusDto(
     RoomStatusBookingDto Booking,
     RoomStatusOccupancyDto Occupancy,
     RoomStatusNoiseDto Noise,
-    object? Energy);
+    RoomEnergyDto? Energy);
 
 /// <summary><c>RoomStatus.booking</c> (design §4.6/§6.3).</summary>
 public sealed record RoomStatusBookingDto(string Now, DateTimeOffset? CurrentUntilUtc, DateTimeOffset? NextStartUtc, bool Unconfirmed);
@@ -43,7 +44,7 @@ public sealed record RoomStatusChangedMessage(
     RoomStatusBookingDto Booking,
     RoomStatusOccupancyDto Occupancy,
     RoomStatusNoiseDto Noise,
-    object? Energy)
+    RoomEnergyDto? Energy)
 {
     public static RoomStatusChangedMessage From(RoomStatusDto status, DateTimeOffset pushedAtUtc)
     {

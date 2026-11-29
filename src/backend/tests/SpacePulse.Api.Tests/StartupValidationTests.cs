@@ -66,6 +66,13 @@ public sealed class StartupValidationTests
     [InlineData("SpacePulse:Timers:CheckInLeadSeconds", "0", "CheckInLeadSeconds")]
     [InlineData("SpacePulse:Timers:GracePeriodSeconds", "3601", "GracePeriodSeconds")]
     [InlineData("SpacePulse:Security:UserWritePermitsPerMinute", "0", "SpacePulse:Security:UserWritePermitsPerMinute")]
+    [InlineData("SpacePulse:Timers:EcoVacantDelaySeconds", "29", "EcoVacantDelaySeconds")]
+    [InlineData("SpacePulse:Timers:EcoMinIntervalSeconds", "3601", "EcoMinIntervalSeconds")]
+    [InlineData("SpacePulse:Timers:EcoLookaheadSeconds", "59", "EcoLookaheadSeconds")]
+    [InlineData("SpacePulse:Energy:TickIntervalSeconds", "6", "TickIntervalSeconds")]
+    [InlineData("SpacePulse:Energy:PowerDeltaKw", "0", "PowerDeltaKw")]
+    [InlineData("SpacePulse:Energy:EmissionFactorKgPerKwh", "2.5", "EmissionFactorKgPerKwh")]
+    [InlineData("SpacePulse:Energy:RoomPowerDeltaKw:orion", "101", "RoomPowerDeltaKw")]
     public void Host_fails_to_start_when_booking_options_are_invalid(string key, string value, string expectedFragment)
     {
         var error = StartExpectingFailure((key, value));

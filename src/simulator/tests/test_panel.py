@@ -267,6 +267,7 @@ def test_rooms_dto_key_allow_list_and_no_secrets(app: PanelApp) -> None:
             "effectiveConfidence",
             "camera",
             "last",
+            "indicator",  # FEAT-007 design §8 S8
         }
     for path in STATIC_FILES:
         assert TOKEN.encode() not in call(app, "GET", path).body

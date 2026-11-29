@@ -4,6 +4,7 @@ using Mono.Cecil.Cil;
 using NetArchTest.Rules;
 using SpacePulse.Modules.Bookings;
 using SpacePulse.Modules.DeviceIntegration;
+using SpacePulse.Modules.Energy;
 using SpacePulse.Modules.Identity;
 using SpacePulse.Modules.Occupancy;
 using SpacePulse.Modules.Rooms;
@@ -21,6 +22,7 @@ public sealed class ModuleBoundaryTests
         ("DeviceIntegration", typeof(DeviceIntegrationModule).Assembly),
         ("Occupancy", typeof(OccupancyModule).Assembly),
         ("Bookings", typeof(BookingsModule).Assembly),
+        ("Energy", typeof(EnergyModule).Assembly),
     ];
 
     /// <summary>
@@ -31,6 +33,9 @@ public sealed class ModuleBoundaryTests
     {
         ["Bookings"] = ["Rooms", "Identity", "Occupancy"],
         ["DeviceIntegration"] = ["Occupancy"],
+
+        // feat-007-008 design §1 (ARCH-DEC-ITER04-2): Rooms arrow new (room names for E1).
+        ["Energy"] = ["Occupancy", "Bookings", "DeviceIntegration", "Rooms"],
     };
 
     /// <summary>Internal sub-namespaces (NetArchTest matches namespace prefixes, so they are listed explicitly).</summary>
@@ -95,6 +100,22 @@ public sealed class ModuleBoundaryTests
 
         var occupancy = Types.InAssembly(AssemblyOf("Occupancy")).ShouldNot().HaveDependencyOnAny("SpacePulse.Modules.DeviceIntegration").GetResult();
         Assert.True(occupancy.IsSuccessful, Describe(occupancy));
+
+        // feat-007-008 design §1: no module depends on Energy (reverse direction only via integration events).
+        foreach (var module in Modules.Where(m => m.Name != "Energy"))
+        {
+            var result = Types.InAssembly(module.Assembly).ShouldNot().HaveDependencyOnAny("SpacePulse.Modules.Energy").GetResult();
+            Assert.True(result.IsSuccessful, $"{module.Name}: {Describe(result)}");
+        }
+    }
+
+    [Fact]
+    public void Energy_does_not_reference_MQTTnet()
+    {
+        // D5 / feat-007-008 design §1: DeviceIntegration is the only module referencing MQTTnet (transport only).
+        var result = Types.InAssembly(AssemblyOf("Energy")).ShouldNot().HaveDependencyOnAny("MQTTnet").GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
     }
 
     [Theory]
@@ -171,6 +192,40 @@ public sealed class ModuleBoundaryTests
             .ToList();
 
         Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void SEC_I4_04_only_the_Energy_engine_depends_on_the_indicator_command_publisher()
+    {
+        // BR-025 defence in depth: the only actuation path is the Energy engine (Jobs). DeviceIntegration may declare
+        // (Contracts), implement (IndicatorCommandPublisher) and register (module entry point) it; nothing else may use it.
+        const string publisher = "SpacePulse.Modules.DeviceIntegration.Contracts.IIndicatorCommandPublisher";
+        var assemblies = Modules.Select(m => m.Assembly).Append(Assembly.Load("SpacePulse.Host")).ToArray();
+
+        var consumers = Types.InAssemblies(assemblies).That().HaveDependencyOnAny(publisher).GetTypes()
+            .Select(t => Outermost(t.ReflectionType))
+            .Where(t => !string.Equals(t.FullName, publisher, StringComparison.Ordinal))
+            .Distinct()
+            .ToList();
+        var offenders = consumers
+            .Where(t => t.Namespace != "SpacePulse.Modules.Energy.Jobs")
+            .Where(t => t.FullName != "SpacePulse.Modules.DeviceIntegration.Jobs.IndicatorCommandPublisher") // the implementation
+            .Where(t => t != typeof(DeviceIntegrationModule)) // DI registration
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+        Assert.Contains(consumers, t => t.FullName == "SpacePulse.Modules.Energy.Jobs.EnergyEngine"); // guard: the rule still sees its consumer
+    }
+
+    private static Type Outermost(Type type)
+    {
+        while (type.DeclaringType is { } outer)
+        {
+            type = outer;
+        }
+
+        return type;
     }
 
     private static string Describe(NetArchTest.Rules.TestResult result) => string.Join(", ", result.FailingTypes?.Select(t => t.FullName) ?? []);

@@ -83,13 +83,17 @@
     ]);
     const camera = el("div", { className: "camera" });
     const effective = el("p", { className: "effective" });
+    const indicator = el("p", { className: "indicator" });
     const readout = el("pre", { className: "readout" });
     const card = el("article", { className: "card" }, [
-      title, device, source.fieldset, occupancy.fieldset, camera, noise, deviceGroup.fieldset, effective, readout,
+      title, device, source.fieldset, occupancy.fieldset, camera, noise, deviceGroup.fieldset, effective, indicator, readout,
     ]);
     roomsEl.appendChild(card);
-    return { source, occupancy, noiseOn, slider, sliderValue, deviceGroup, camera, effective, readout };
+    return { source, occupancy, noiseOn, slider, sliderValue, deviceGroup, camera, effective, indicator, readout };
   }
+
+  // FEAT-007: simulated Eco/Comfort indicator, set only by backend commands (read-only here).
+  const INDICATOR_LABELS = { eco: "Eco", comfort: "Comfort" };
 
   function check(group, value) {
     for (const [key, input] of group.inputs) input.checked = key === value;
@@ -131,6 +135,9 @@
       }
       card.effective.textContent = "Signal now: " + room.effectiveState + " (confidence " +
         fmt(room.effectiveConfidence, 2) + "), device " + room.device;
+      const indicatorLabel = INDICATOR_LABELS[room.indicator] || "-";
+      card.indicator.textContent = "Indicator: " + indicatorLabel + " (SIMULATED)";
+      card.indicator.className = "indicator indicator-" + (INDICATOR_LABELS[room.indicator] ? room.indicator : "none");
       const last = room.last;
       card.readout.textContent = last
         ? "Last published: " + last.state + " conf " + fmt(last.confidence, 2) + ", noise " +

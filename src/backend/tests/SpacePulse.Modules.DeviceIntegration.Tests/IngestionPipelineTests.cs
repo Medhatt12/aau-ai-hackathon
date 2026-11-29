@@ -292,7 +292,7 @@ public sealed class IngestionPipelineTests
     public void Subscriptions_never_use_multi_level_wildcard()
     {
         Assert.Equal(
-            ["spacepulse/v1/aau/devices/+/status", "spacepulse/v1/aau/devices/+/telemetry"],
+            ["spacepulse/v1/aau/devices/+/status", "spacepulse/v1/aau/devices/+/telemetry", "spacepulse/v1/aau/devices/+/ack"],
             DeviceIngestionPipeline.SubscriptionTopics);
         Assert.DoesNotContain(DeviceIngestionPipeline.SubscriptionTopics, t => t.Contains('#', StringComparison.Ordinal));
     }
